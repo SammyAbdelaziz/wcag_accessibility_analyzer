@@ -84,6 +84,12 @@ class DocxRemediator:
                             result.applied_remediations.append(rid)
                         else:
                             result.skipped_remediations.append(rid)
+                    elif action == 'fix_contrast':
+                        fixed_count = self._apply_fix_contrast(file_cache, rdata)
+                        if fixed_count > 0:
+                            result.applied_remediations.append(rid)
+                        else:
+                            result.skipped_remediations.append(rid)
                     else:
                         # replace_checkboxes and other structural changes: skip (human judgment needed)
                         result.skipped_remediations.append(rid)
@@ -245,3 +251,126 @@ class DocxRemediator:
             for t in text_els[1:]:
                 t.text = ''
         cache[path] = etree.tostring(root, xml_declaration=True, encoding='UTF-8', standalone=True)
+
+    # ---- contrast helpers --------------------------------------------------
+    @staticmethod
+    def _hex_to_rgb(h: str):
+        h = h.lstrip('#').upper()
+        return int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
+
+    @staticmethod
+    def _rgb_to_hex(r: int, g: int, b: int) -> str:
+        return f"{r:02X}{g:02X}{b:02X}"
+
+    @staticmethod
+    def _luminance(rgb) -> float:
+        def lin(c):
+            c = c / 255.0
+            return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+        r, g, b = rgb
+        return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
+
+    @classmethod
+    def _contrast_ratio(cls, fg_rgb, bg_rgb) -> float:
+        l1 = cls._luminance(fg_rgb)
+        l2 = cls._luminance(bg_rgb)
+        lighter, darker = max(l1, l2), min(l1, l2)
+        return (lighter + 0.05) / (darker + 0.05)
+
+    @classmethod
+    def _adjust_color_for_contrast(cls, fg_hex: str, bg_hex: str, target: float = 4.5) -> Optional[str]:
+        """Return a new fg hex that achieves the target ratio against bg by
+        interpolating fg toward black (if bg is light) or white (if bg is dark).
+        Preserves hue; changes only lightness via linear blend.
+        Returns None if already passing.
+        """
+        fg = cls._hex_to_rgb(fg_hex)
+        bg = cls._hex_to_rgb(bg_hex)
+        if cls._contrast_ratio(fg, bg) >= target:
+            return None
+        # Decide direction: if bg is lighter than fg, push fg toward black; else toward white.
+        bg_lum = cls._luminance(bg)
+        fg_lum = cls._luminance(fg)
+        anchor = (0, 0, 0) if bg_lum >= fg_lum else (255, 255, 255)
+        # Binary search blend factor t in [0,1]
+        lo, hi = 0.0, 1.0
+        best_hex: Optional[str] = None
+        for _ in range(20):
+            mid = (lo + hi) / 2.0
+            new = (
+                int(fg[0] + (anchor[0] - fg[0]) * mid),
+                int(fg[1] + (anchor[1] - fg[1]) * mid),
+                int(fg[2] + (anchor[2] - fg[2]) * mid),
+            )
+            if cls._contrast_ratio(new, bg) >= target:
+                best_hex = cls._rgb_to_hex(*new)
+                hi = mid
+            else:
+                lo = mid
+        if best_hex is None:
+            # Fallback to pure anchor color
+            best_hex = cls._rgb_to_hex(*anchor)
+        return best_hex
+
+    def _apply_fix_contrast(self, cache: Dict[str, bytes], rdata: dict) -> int:
+        """Re-scan runs with explicit colors against their paragraph/cell background;
+        when ratio < target, replace the foreground color with the smallest
+        luminance-shifted variant that meets the threshold (preserving hue).
+        Returns the number of runs modified.
+        """
+        target = float(rdata.get('target_ratio', 4.5))
+        path = 'word/document.xml'
+        if path not in cache:
+            raise ValueError("word/document.xml not found")
+        root = etree.fromstring(cache[path])
+        body = root.find(f'{{{W}}}body')
+        if body is None:
+            raise ValueError("body not found")
+
+        def _read_shd_fill(parent_props):
+            if parent_props is None:
+                return None
+            shd = parent_props.find(f'{{{W}}}shd')
+            if shd is None:
+                return None
+            fill = shd.get(f'{{{W}}}fill')
+            if fill and fill.upper() != 'AUTO' and len(fill) == 6:
+                return fill.upper()
+            return None
+
+        fixed = 0
+
+        def _process_runs(runs, bg_hex: str):
+            nonlocal fixed
+            for r in runs:
+                rPr = r.find(f'{{{W}}}rPr')
+                if rPr is None:
+                    continue
+                color_el = rPr.find(f'{{{W}}}color')
+                if color_el is None:
+                    continue
+                val = color_el.get(f'{{{W}}}val', 'auto')
+                if val in ('auto', 'theme') or len(val) != 6:
+                    continue
+                new_hex = self._adjust_color_for_contrast(val, bg_hex, target)
+                if new_hex and new_hex.upper() != val.upper():
+                    color_el.set(f'{{{W}}}val', new_hex)
+                    # Clear themeColor / themeShade so explicit color wins
+                    for attr in (f'{{{W}}}themeColor', f'{{{W}}}themeShade', f'{{{W}}}themeTint'):
+                        if attr in color_el.attrib:
+                            del color_el.attrib[attr]
+                    fixed += 1
+
+        for child in body:
+            tag = child.tag.split('}')[-1] if '}' in child.tag else child.tag
+            if tag == 'p':
+                bg_hex = _read_shd_fill(child.find(f'{{{W}}}pPr')) or 'FFFFFF'
+                _process_runs(child.findall(f'.//{{{W}}}r'), bg_hex)
+            elif tag == 'tbl':
+                for tc in child.findall(f'.//{{{W}}}tc'):
+                    cell_bg = _read_shd_fill(tc.find(f'{{{W}}}tcPr')) or 'FFFFFF'
+                    _process_runs(tc.findall(f'.//{{{W}}}r'), cell_bg)
+
+        if fixed > 0:
+            cache[path] = etree.tostring(root, xml_declaration=True, encoding='UTF-8', standalone=True)
+        return fixed
