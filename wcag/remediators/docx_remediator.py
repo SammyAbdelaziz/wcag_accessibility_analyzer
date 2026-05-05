@@ -149,8 +149,15 @@ class DocxRemediator:
         cache[path] = etree.tostring(root, xml_declaration=True, encoding='UTF-8', standalone=True)
 
     def _apply_heading_style(self, cache: Dict[str, bytes], rdata: dict):
-        para_index = rdata['paragraph_index']
-        heading_style = rdata.get('heading_style', 'Heading 1')
+        # Accept either a single 'paragraph_index' or a list 'paragraph_indices'.
+        if 'paragraph_indices' in rdata:
+            indices = list(rdata['paragraph_indices'])
+        elif 'paragraph_index' in rdata:
+            indices = [rdata['paragraph_index']]
+        else:
+            raise ValueError("apply_heading_style requires 'paragraph_index' or 'paragraph_indices'")
+
+        heading_style = rdata.get('heading_style', 'Heading 2')
         path = 'word/document.xml'
         if path not in cache:
             raise ValueError("word/document.xml not found")
@@ -160,27 +167,35 @@ class DocxRemediator:
             raise ValueError("body not found")
 
         # Collect only direct paragraph children (not inside tables)
-        paras = []
-        for child in body:
-            if child.tag == f'{{{W}}}p':
-                paras.append(child)
+        paras = [child for child in body if child.tag == f'{{{W}}}p']
 
-        if para_index >= len(paras):
-            raise ValueError(f"Paragraph index {para_index} out of range")
-        p = paras[para_index]
-        pPr = p.find(f'{{{W}}}pPr')
-        if pPr is None:
-            pPr = etree.Element(f'{{{W}}}pPr')
-            p.insert(0, pPr)
-        pStyle = pPr.find(f'{{{W}}}pStyle')
-        if pStyle is None:
-            pStyle = etree.SubElement(pPr, f'{{{W}}}pStyle')
-            pPr.insert(0, pStyle)
-        pStyle.set(f'{{{W}}}val', heading_style)
+        out_of_range = [i for i in indices if i >= len(paras) or i < 0]
+        if out_of_range:
+            raise ValueError(
+                f"Paragraph index/indices out of range: {out_of_range} (have {len(paras)})"
+            )
+
+        for para_index in indices:
+            p = paras[para_index]
+            pPr = p.find(f'{{{W}}}pPr')
+            if pPr is None:
+                pPr = etree.Element(f'{{{W}}}pPr')
+                p.insert(0, pPr)
+            pStyle = pPr.find(f'{{{W}}}pStyle')
+            if pStyle is None:
+                pStyle = etree.SubElement(pPr, f'{{{W}}}pStyle')
+                pPr.insert(0, pStyle)
+            pStyle.set(f'{{{W}}}val', heading_style)
+
         cache[path] = etree.tostring(root, xml_declaration=True, encoding='UTF-8', standalone=True)
 
     def _apply_set_doc_title(self, cache: Dict[str, bytes], rdata: dict):
-        new_title = rdata.get('new_title', '')
+        new_title = (rdata.get('new_title') or rdata.get('suggested_title') or '').strip()
+        if not new_title:
+            # Refuse to write an empty title — analyzer would re-flag it.
+            raise ValueError(
+                "doc_title requires a non-empty 'new_title' (or 'suggested_title') value"
+            )
         path = 'docProps/core.xml'
         if path not in cache:
             raise ValueError("docProps/core.xml not found")

@@ -522,6 +522,12 @@ class DocxAnalyzer:
         title = self.fact_sheet.document_title
         if not title or not title.strip():
             display = f'"{title}"' if title is not None else 'absent'
+            # Derive a sensible default title from the filename so the
+            # remediator can apply a non-empty value when no override is given.
+            import os, re as _re
+            stem = os.path.splitext(os.path.basename(self.filename or ''))[0]
+            stem = _re.sub(r'^[0-9a-f]{6,}[-_]', '', stem, flags=_re.IGNORECASE)
+            suggested = _re.sub(r'[_\-]+', ' ', stem).strip().title() or 'Untitled Document'
             self.fact_sheet.confirmed_findings.append(Finding(
                 criterion_id="2.4.2",
                 criterion_name="Page Titled",
@@ -539,7 +545,7 @@ class DocxAnalyzer:
                 confidence_rationale="Document title directly read from docProps/core.xml dc:title element.",
                 evidence_source=EvidenceSource.XML_DIRECT,
                 remediation_id="doc_title",
-                remediation_data={"action": "set_doc_title"},
+                remediation_data={"action": "set_doc_title", "suggested_title": suggested},
             ))
 
     def _rule_2_4_4_link_text(self):
