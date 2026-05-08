@@ -402,6 +402,58 @@ class PptxAnalyzer:
         self._rule_2_4_2_presentation_title()
         self._rule_1_1_1_background_possible()
         self._rule_2_4_6_slide_title_quality()  # Phase A
+        self._rule_1_3_3_sensory_characteristics()  # Phase I
+
+    def _rule_1_3_3_sensory_characteristics(self):
+        """WCAG 1.3.3 — flag slide text that references UI elements only by
+        color/shape/position. Strict regex on per-shape text content."""
+        from wcag.common.sensory_characteristics import find_sensory_phrases
+        slides = self.fact_sheet.slides or []
+        if not slides:
+            return
+        items: List[Tuple[str, str]] = []  # (location_label, text)
+        for slide_num, shapes in enumerate(slides, 1):
+            for s in shapes:
+                text = (getattr(s, "text_content", None) or "").strip()
+                if text:
+                    items.append((f"Slide {slide_num}", text))
+        if not items:
+            return
+        offenders = find_sensory_phrases(items)
+        if not offenders:
+            return
+        sample = "; ".join(
+            f"{o['kind']}-only @ {o['index']}: \"{o['snippet']}\""
+            for o in offenders[:3]
+        )
+        self.fact_sheet.confirmed_findings.append(Finding(
+            criterion_id="1.3.3",
+            criterion_name="Sensory Characteristics",
+            wcag_level="A",
+            issue=(
+                f"{len(offenders)} slide text block(s) reference UI elements only "
+                "by color, shape, or position."
+            ),
+            evidence=f"Sensory-only references: {sample}.",
+            severity=Severity.MODERATE,
+            why_it_matters=(
+                "Audience members who are blind, color-blind, or following along with a "
+                "screen reader cannot identify a control or section by its visual appearance "
+                "or position alone. Reference items by their name or label."
+            ),
+            remediation_steps=[
+                f"📍 WHERE TO FIX: {len(offenders)} slide text block(s).",
+                "  • Add the named element: 'Click the red Submit button' instead of 'click the red button'.",
+                "  • Combine color/position with text: 'See the chart titled Q3 Revenue (right side)'.",
+            ],
+            confidence_tier=ConfidenceTier.CONFIRMED,
+            confidence_label="high",
+            confidence_rationale="Slide text content scanned for sensory-only phrase patterns.",
+            evidence_source=EvidenceSource.TEXT_CONTENT,
+            location=f"{len(offenders)} text block(s)",
+            remediation_id="pptx_sensory_characteristics",
+            remediation_data={"references": offenders},
+        ))
 
     def _rule_1_1_1_images(self, shapes: List[ShapeInfo], loc: str):
         for s in shapes:

@@ -423,6 +423,53 @@ class DocxAnalyzer:
         self._rule_3_1_2_mixed_language()
         self._rule_2_4_5_multiple_ways()  # Phase A: TOC / bookmarks for navigation
         self._rule_1_4_11_non_text_contrast()  # Phase B
+        self._rule_1_3_3_sensory_characteristics()  # Phase I
+
+    def _rule_1_3_3_sensory_characteristics(self):
+        """WCAG 1.3.3 — flag paragraphs that reference UI elements only by
+        color/shape/position (e.g. 'click the red button'). Strict regex."""
+        from wcag.common.sensory_characteristics import find_sensory_phrases
+        paragraphs = self.fact_sheet.paragraphs or []
+        if not paragraphs:
+            return
+        offenders = find_sensory_phrases(
+            (p.index, (p.text or "").strip()) for p in paragraphs
+        )
+        if not offenders:
+            return
+        sample = "; ".join(
+            f"{o['kind']}-only @ paragraph {o['index']}: \"{o['snippet']}\""
+            for o in offenders[:3]
+        )
+        self.fact_sheet.confirmed_findings.append(Finding(
+            criterion_id="1.3.3",
+            criterion_name="Sensory Characteristics",
+            wcag_level="A",
+            issue=(
+                f"{len(offenders)} paragraph(s) reference UI elements only by "
+                "color, shape, or position."
+            ),
+            evidence=f"Sensory-only references: {sample}.",
+            severity=Severity.MODERATE,
+            why_it_matters=(
+                "Users who are blind, color-blind, or using screen readers cannot identify "
+                "a control by its visual appearance or position. Instructions must include "
+                "the control's name or label."
+            ),
+            remediation_steps=[
+                f"📍 WHERE TO FIX: {len(offenders)} paragraph(s) with sensory-only language.",
+                "  • Add the control's name: 'Click the red Submit button' instead of 'click the red button'.",
+                "  • Combine color/position with text: 'Use the menu labeled Help (top-right)'.",
+                "  • Reword shape references to use the visible label.",
+            ],
+            confidence_tier=ConfidenceTier.CONFIRMED,
+            confidence_label="high",
+            confidence_rationale="Body paragraph text scanned for sensory-only phrase patterns.",
+            evidence_source=EvidenceSource.TEXT_CONTENT,
+            location=f"{len(offenders)} paragraph(s)",
+            remediation_id="docx_sensory_characteristics",
+            remediation_data={"references": offenders},
+        ))
 
     def _rule_1_1_1_images(self):
         for img in (self.fact_sheet.images or []):

@@ -133,6 +133,59 @@ class XlsxAnalyzer:
             loc = f"Sheet '{ws.title}'"
             self._rule_1_4_11_non_text_contrast(ws, loc)  # Phase B
             self._rule_1_4_3_text_contrast(ws, loc)  # Phase C
+            self._rule_1_3_3_sensory_characteristics(ws, loc)  # Phase I
+
+    def _rule_1_3_3_sensory_characteristics(self, ws, loc: str) -> None:
+        """WCAG 1.3.3 — flag cell text that references UI elements only by
+        color/shape/position. Strict regex on string-typed cell values."""
+        from wcag.common.sensory_characteristics import find_sensory_phrases
+        items = []
+        for row in ws.iter_rows(values_only=False):
+            for cell in row:
+                v = cell.value
+                if not isinstance(v, str):
+                    continue
+                v_stripped = v.strip()
+                if not v_stripped:
+                    continue
+                items.append((cell.coordinate, v_stripped))
+        if not items:
+            return
+        offenders = find_sensory_phrases(items)
+        if not offenders:
+            return
+        sample = "; ".join(
+            f"{o['kind']}-only @ {o['index']}: \"{o['snippet']}\""
+            for o in offenders[:3]
+        )
+        self.fact_sheet.confirmed_findings.append(Finding(
+            criterion_id="1.3.3",
+            criterion_name="Sensory Characteristics",
+            wcag_level="A",
+            issue=(
+                f"{len(offenders)} cell(s) on {loc} reference UI elements only "
+                "by color, shape, or position."
+            ),
+            evidence=f"Sensory-only references: {sample}.",
+            severity=Severity.MODERATE,
+            why_it_matters=(
+                "Users who are blind, color-blind, or using screen readers cannot "
+                "identify a control or sheet area by its visual appearance or position. "
+                "Cell instructions must include the labeled name of the target."
+            ),
+            remediation_steps=[
+                f"📍 WHERE TO FIX: {len(offenders)} cell(s) on {loc}.",
+                "  • Add the named target: 'Use the Submit button (red)' rather than 'use the red button'.",
+                "  • Replace position-only directions with named tabs/sections.",
+            ],
+            confidence_tier=ConfidenceTier.CONFIRMED,
+            confidence_label="high",
+            confidence_rationale=f"String cell values on {loc} scanned for sensory-only phrase patterns.",
+            evidence_source=EvidenceSource.TEXT_CONTENT,
+            location=loc,
+            remediation_id=f"xlsx_sensory_{ws.title[:20]}",
+            remediation_data={"sheet": ws.title, "references": offenders},
+        ))
 
     # ── 2.4.2 Page Titled ────────────────────────────────────────────────────
 

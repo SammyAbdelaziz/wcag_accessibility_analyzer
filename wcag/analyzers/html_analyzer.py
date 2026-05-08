@@ -714,6 +714,10 @@ class HtmlAnalyzer:
         self._rule_3_2_2_on_input_change()
         self._rule_3_3_1_error_identification_readiness()
         self._rule_1_3_3_sensory_characteristics()
+        # Phase I additions
+        self._rule_1_4_5_inline_svg_text()
+        self._rule_2_5_8_target_size_minimum()
+        self._rule_3_3_8_accessible_authentication()
 
     def _run_rendered_rules(self):
         if not self._html_text:
@@ -2565,6 +2569,236 @@ class HtmlAnalyzer:
             location="Document body text",
             remediation_id="html_sensory_characteristics",
             remediation_data={"references": offenders},
+        ))
+
+    # ── Phase I: 1.4.5 Images of Text (inline SVG with text elements) ────────
+    def _rule_1_4_5_inline_svg_text(self):
+        """WCAG 1.4.5 — Images of text. We can confirm one strict case from
+        static HTML alone: an inline <svg> that contains <text> children IS an
+        image of text. (It's a pixel/vector rendering of text rather than real
+        text.) Other forms — bitmap images-of-text, CSS background images of
+        text — require pixel analysis and stay out of scope.
+        """
+        if not self._html_text:
+            return
+        # Find each inline <svg>...</svg> block (non-greedy, dotall) and check
+        # if it contains <text>. We do NOT flag aria-label-only SVGs that are
+        # purely decorative (no <text>); those are unrelated to 1.4.5.
+        svg_pat = re.compile(r"<svg\b[^>]*>(.*?)</svg>", re.IGNORECASE | re.DOTALL)
+        text_pat = re.compile(r"<text\b[^>]*>", re.IGNORECASE)
+        offenders: List[Dict[str, Any]] = []
+        for m in svg_pat.finditer(self._html_text):
+            inner = m.group(1)
+            text_hits = text_pat.findall(inner)
+            if not text_hits:
+                continue
+            # Capture an attribute snippet for evidence.
+            opening = re.match(r"<svg\b([^>]*)>", m.group(0), re.IGNORECASE)
+            attrs = (opening.group(1) if opening else "").strip()[:80]
+            offenders.append({
+                "text_count": len(text_hits),
+                "attrs": attrs,
+            })
+        if not offenders:
+            return
+        sample = "; ".join(
+            f"<svg {o['attrs']}> with {o['text_count']} <text> child(ren)"
+            for o in offenders[:3]
+        )
+        self.fact_sheet.confirmed_findings.append(Finding(
+            criterion_id="1.4.5",
+            criterion_name="Images of Text",
+            wcag_level="AA",
+            issue=(
+                f"{len(offenders)} inline SVG image(s) render text as graphics "
+                "rather than using real HTML text."
+            ),
+            evidence=f"Inline SVGs containing <text> elements: {sample}.",
+            severity=Severity.MODERATE,
+            why_it_matters=(
+                "Text rendered inside SVG cannot be resized, restyled, or selected by users. "
+                "It also defeats translation tools and high-contrast mode. WCAG 1.4.5 "
+                "requires real text wherever the same visual presentation is achievable."
+            ),
+            remediation_steps=[
+                "📍 WHERE TO FIX: Each inline <svg> with <text> children.",
+                "  • Replace the SVG with HTML text styled with CSS (font, color, gradients can all be done in CSS).",
+                "  • If the visual must be SVG (e.g., a logo), keep the SVG but provide the text as a real <h1>/<p> alongside.",
+                "  • Reserve <text> in SVG for genuine data visualisations (chart axis labels), not body or heading text.",
+            ],
+            confidence_tier=ConfidenceTier.CONFIRMED,
+            confidence_label=CONFIDENCE_LABEL[EvidenceSource.DOM_DIRECT],
+            confidence_rationale="Inline <svg> markup parsed directly; <text> children counted.",
+            evidence_source=EvidenceSource.DOM_DIRECT,
+            location="Inline SVG markup",
+            remediation_id="html_inline_svg_text",
+            remediation_data={"svgs": offenders},
+        ))
+
+    # ── Phase I: 2.5.8 Target Size (Minimum) — WCAG 2.2 ──────────────────────
+    def _rule_2_5_8_target_size_minimum(self):
+        """WCAG 2.2 — 2.5.8 Target Size (Minimum). Interactive controls must
+        be at least 24x24 CSS pixels (with limited exemptions). We strictly
+        flag inline-style or CSS rules that explicitly set BOTH width AND
+        height below 24px on buttons / links / form controls.
+        """
+        if not self._html_text:
+            return
+        offenders: List[Dict[str, Any]] = []
+
+        # 1) Inline style on a button/a/input
+        inline_pat = re.compile(
+            r"<(button|a|input)\b([^>]*\bstyle\s*=\s*['\"]([^'\"]+)['\"][^>]*)>",
+            re.IGNORECASE,
+        )
+        # Width / height in px — we accept '20px' style declarations only (skip %, em, vw).
+        size_pat = re.compile(r"\b(width|height)\s*:\s*(\d+(?:\.\d+)?)px", re.IGNORECASE)
+        for m in inline_pat.finditer(self._html_text):
+            tag = m.group(1).lower()
+            style = m.group(3)
+            sizes: Dict[str, float] = {}
+            for sm in size_pat.finditer(style):
+                sizes[sm.group(1).lower()] = float(sm.group(2))
+            if "width" in sizes and "height" in sizes:
+                if sizes["width"] < 24 and sizes["height"] < 24:
+                    offenders.append({
+                        "source": "inline-style",
+                        "tag": tag,
+                        "width_px": sizes["width"],
+                        "height_px": sizes["height"],
+                        "snippet": m.group(0)[:120],
+                    })
+
+        # 2) <style> blocks: rules whose selector references button/a/input AND
+        #    have BOTH width<24 and height<24 in px.
+        style_block_pat = re.compile(r"<style\b[^>]*>(.*?)</style>", re.IGNORECASE | re.DOTALL)
+        rule_pat = re.compile(r"([^{}]+)\{([^{}]+)\}")
+        for sb in style_block_pat.finditer(self._html_text):
+            css = sb.group(1)
+            for rm in rule_pat.finditer(css):
+                selector = rm.group(1).strip()
+                if not re.search(r"\b(button|input|select|textarea)\b|(?<![\w-])a(?![\w-])", selector, re.IGNORECASE):
+                    continue
+                body = rm.group(2)
+                sizes = {}
+                for sm in size_pat.finditer(body):
+                    sizes[sm.group(1).lower()] = float(sm.group(2))
+                if "width" in sizes and "height" in sizes:
+                    if sizes["width"] < 24 and sizes["height"] < 24:
+                        offenders.append({
+                            "source": "<style> block",
+                            "selector": selector[:60],
+                            "width_px": sizes["width"],
+                            "height_px": sizes["height"],
+                        })
+        if not offenders:
+            return
+        sample = "; ".join(
+            f"{o.get('selector') or o.get('tag')}: {o['width_px']:.0f}x{o['height_px']:.0f}px"
+            for o in offenders[:3]
+        )
+        self.fact_sheet.confirmed_findings.append(Finding(
+            criterion_id="2.5.8",
+            criterion_name="Target Size (Minimum)",
+            wcag_level="AA",
+            issue=(
+                f"{len(offenders)} interactive target(s) declared smaller than "
+                "the WCAG 2.2 minimum of 24×24 CSS pixels."
+            ),
+            evidence=f"Targets below 24x24 px: {sample}.",
+            severity=Severity.MODERATE,
+            why_it_matters=(
+                "Users with motor impairments, tremors, or who use touchscreens have trouble "
+                "activating controls smaller than 24x24 CSS pixels. WCAG 2.2 (2.5.8) sets this "
+                "as the minimum target size unless the control sits inline in a sentence or "
+                "has the legally-required size."
+            ),
+            remediation_steps=[
+                "📍 WHERE TO FIX: Each control declared below 24x24 CSS px.",
+                "  • Increase width and height to at least 24px (or use min-width / min-height).",
+                "  • If you cannot grow the visual, give the control padding so the click target reaches 24x24.",
+                "  • Inline-text links inside paragraphs are exempt (the 'inline exception').",
+            ],
+            confidence_tier=ConfidenceTier.CONFIRMED,
+            confidence_label=CONFIDENCE_LABEL[EvidenceSource.DOM_DIRECT],
+            confidence_rationale="CSS source declarations parsed directly for width/height in px on interactive selectors.",
+            evidence_source=EvidenceSource.DOM_DIRECT,
+            location="CSS / inline style",
+            remediation_id="html_target_size_minimum",
+            remediation_data={"targets": offenders},
+        ))
+
+    # ── Phase I: 3.3.8 Accessible Authentication (Minimum) — WCAG 2.2 ───────
+    def _rule_3_3_8_accessible_authentication(self):
+        """WCAG 2.2 — 3.3.8 Accessible Authentication (Minimum). A cognitive
+        function test (e.g. remembering a password) must NOT be the only means
+        of authentication unless an alternative is provided. We flag patterns
+        that *block* password manager support, which is the most common static
+        violation:
+          • <input type=password autocomplete='off' / 'new-password' on login>
+          • <input type=password onpaste='return false'> (pastes blocked)
+          • <input type=password maxlength='N'> with N < 16 (memorisation pressure)
+        """
+        if not self._html_text:
+            return
+        password_pat = re.compile(
+            r"<input\b([^>]*\btype\s*=\s*['\"]password['\"][^>]*)>",
+            re.IGNORECASE,
+        )
+        offenders: List[Dict[str, Any]] = []
+        for m in password_pat.finditer(self._html_text):
+            attrs = m.group(1)
+            issues = []
+            ac = re.search(r"\bautocomplete\s*=\s*['\"]([^'\"]+)['\"]", attrs, re.IGNORECASE)
+            if ac and ac.group(1).strip().lower() in {"off", "false", "none"}:
+                issues.append("autocomplete='off' (blocks password managers)")
+            if re.search(r"\bonpaste\s*=\s*['\"][^'\"]*(?:return\s+false|preventDefault|\.preventDefault\s*\()", attrs, re.IGNORECASE):
+                issues.append("onpaste blocks paste (forces re-typing)")
+            ml = re.search(r"\bmaxlength\s*=\s*['\"]?(\d+)", attrs, re.IGNORECASE)
+            if ml and int(ml.group(1)) < 16:
+                issues.append(f"maxlength={ml.group(1)} (forces short, memorable password)")
+            if issues:
+                offenders.append({
+                    "issues": issues,
+                    "snippet": m.group(0)[:120],
+                })
+        if not offenders:
+            return
+        sample = "; ".join(
+            f"{o['snippet'][:60]}… → {', '.join(o['issues'])}"
+            for o in offenders[:3]
+        )
+        self.fact_sheet.confirmed_findings.append(Finding(
+            criterion_id="3.3.8",
+            criterion_name="Accessible Authentication (Minimum)",
+            wcag_level="AA",
+            issue=(
+                f"{len(offenders)} password field(s) impede password-manager use, "
+                "forcing the user to memorise or re-type credentials."
+            ),
+            evidence=f"Authentication pain points: {sample}.",
+            severity=Severity.SERIOUS,
+            why_it_matters=(
+                "WCAG 2.2 (3.3.8) requires that authentication not depend on a cognitive "
+                "function test (like remembering a password) unless an alternative is offered. "
+                "Blocking password managers — by disabling autocomplete, blocking paste, or "
+                "imposing short maxlengths — eliminates the alternative and pushes the burden "
+                "onto users with cognitive disabilities."
+            ),
+            remediation_steps=[
+                "📍 WHERE TO FIX: Each <input type='password'> with these attributes.",
+                "  • Remove autocomplete='off' from password fields. Use autocomplete='current-password' on login or 'new-password' on signup.",
+                "  • Remove onpaste handlers that block paste — let users paste from password managers.",
+                "  • Allow long passwords. WCAG 2.2 requires the field to accept at least 64 characters.",
+                "  • If you must keep these restrictions, provide an alternative authentication method (passkey, OTP, biometric).",
+            ],
+            confidence_tier=ConfidenceTier.CONFIRMED,
+            confidence_label=CONFIDENCE_LABEL[EvidenceSource.DOM_DIRECT],
+            confidence_rationale="Password input attributes parsed directly from source HTML.",
+            evidence_source=EvidenceSource.DOM_DIRECT,
+            location="Password fields",
+            remediation_id="html_accessible_authentication",
+            remediation_data={"fields": offenders},
         ))
 
     # ── Phase B: 1.4.11 Non-text Contrast ───────────────────────────────────
