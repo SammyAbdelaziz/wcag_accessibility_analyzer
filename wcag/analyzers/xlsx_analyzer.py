@@ -132,6 +132,7 @@ class XlsxAnalyzer:
         for ws in wb.worksheets:
             loc = f"Sheet '{ws.title}'"
             self._rule_1_4_11_non_text_contrast(ws, loc)  # Phase B
+            self._rule_1_4_3_text_contrast(ws, loc)  # Phase C
 
     # ── 2.4.2 Page Titled ────────────────────────────────────────────────────
 
@@ -1024,6 +1025,105 @@ class XlsxAnalyzer:
             location="Workbook shared strings",
             remediation_id="xlsx_language_of_parts",
             remediation_data={"languages": sorted(unique_langs), "count": len(lang_attrs)},
+        ))
+
+    # ── Phase C: 1.4.3 Cell Text Contrast ───────────────────────────────────
+    def _rule_1_4_3_text_contrast(self, ws, loc: str) -> None:
+        """WCAG 1.4.3 — Detect cells whose text font color contrasts < 4.5:1
+        (or < 3:1 for large/bold text >= 14pt) against the cell's solid fill.
+
+        Strictly deterministic: requires BOTH an explicit RGB font color AND
+        an explicit RGB fill color (no theme indices, no defaults). Skips
+        empty cells and cells inheriting style from the workbook default.
+        """
+        from wcag.common.non_text_contrast import normalize_hex
+        from wcag.common.utils import contrast_ratio, hex_luminance
+
+        offenders: List[Tuple[str, str, str, float, bool]] = []
+        seen_pairs: set = set()
+        max_row = min(ws.max_row or 0, 200)
+        max_col = min(ws.max_column or 0, 50)
+        if max_row == 0 or max_col == 0:
+            return
+
+        for row in ws.iter_rows(min_row=1, max_row=max_row, max_col=max_col):
+            for cell in row:
+                # Skip empty cells (no text to evaluate)
+                if cell.value is None or str(cell.value).strip() == '':
+                    continue
+                # Need both an explicit fill and an explicit font color
+                fill = cell.fill
+                if not fill or fill.patternType != 'solid':
+                    continue
+                fg_fill = fill.fgColor
+                if not fg_fill or fg_fill.type != 'rgb' or not fg_fill.rgb:
+                    continue
+                fill_hex_raw = str(fg_fill.rgb)
+                font = cell.font
+                if not font or not font.color or font.color.type != 'rgb' or not font.color.rgb:
+                    continue
+                font_hex_raw = str(font.color.rgb)
+
+                fill_hex = normalize_hex(fill_hex_raw)
+                font_hex = normalize_hex(font_hex_raw)
+                if not fill_hex or not font_hex:
+                    continue
+
+                # Determine if this is "large text" — Excel default font is 11pt
+                size_pt = float(font.size or 11.0)
+                is_bold = bool(font.bold)
+                large_text = size_pt >= 18.0 or (is_bold and size_pt >= 14.0)
+                threshold = 3.0 if large_text else 4.5
+
+                pair_key = (font_hex, fill_hex, large_text)
+                if pair_key in seen_pairs:
+                    continue
+                ratio = contrast_ratio(hex_luminance(font_hex), hex_luminance(fill_hex))
+                if ratio >= threshold:
+                    continue
+                seen_pairs.add(pair_key)
+                offenders.append((cell.coordinate, font_hex, fill_hex, ratio, large_text))
+                if len(offenders) >= 10:
+                    break
+            if len(offenders) >= 10:
+                break
+
+        if not offenders:
+            return
+        sample = "; ".join(
+            f"{coord} (text #{ft} on fill #{fl}, ratio {r:.2f}:1, "
+            f"{'large' if lg else 'normal'})"
+            for coord, ft, fl, r, lg in offenders[:3]
+        )
+        worst_ratio = min(r for _, _, _, r, _ in offenders)
+        # Severity escalates if worst ratio is below 3:1 even for normal text
+        sev = Severity.SERIOUS if worst_ratio < 3.0 else Severity.MODERATE
+        self.fact_sheet.confirmed_findings.append(Finding(
+            criterion_id="1.4.3",
+            criterion_name="Contrast (Minimum)",
+            wcag_level="AA",
+            issue=(
+                f"{len(offenders)} cell(s) on '{ws.title}' have text-on-fill contrast below "
+                "WCAG threshold (4.5:1 normal, 3:1 large)."
+            ),
+            evidence=f"Affected cells: {sample}",
+            severity=sev,
+            why_it_matters=(
+                "Low-contrast cell text is hard or impossible to read for users with low vision "
+                "or in poor lighting conditions."
+            ),
+            remediation_steps=[
+                "Open the affected cells in Excel and increase contrast between text and fill.",
+                "For normal text, ensure ratio >= 4.5:1; for large/bold text (>= 14pt bold or >= 18pt), >= 3:1.",
+                "Use Home → Font Color and Fill Color to choose contrasting values.",
+                "Verify with WebAIM Contrast Checker (webaim.org/resources/contrastchecker/).",
+            ],
+            confidence_tier=ConfidenceTier.CONFIRMED,
+            confidence_label=CONFIDENCE_LABEL[EvidenceSource.XML_DIRECT],
+            confidence_rationale="Font color and fill color read directly from openpyxl as explicit RGB values.",
+            evidence_source=EvidenceSource.XML_DIRECT,
+            location=loc,
+            remediation_id=f"xlsx_text_contrast_{ws.title}",
         ))
 
     # ── Phase B: 1.4.11 Non-text Contrast ───────────────────────────────────

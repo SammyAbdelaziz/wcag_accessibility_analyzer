@@ -46,6 +46,23 @@ GENERIC_LINK_TEXT = re.compile(
     r"^(click here|click|here|this link|learn more|more|read more|link|url|see here)$",
     re.IGNORECASE,
 )
+# Phase F (2.4.6): generic/placeholder heading text that doesn't describe a topic.
+GENERIC_HEADING_TEXT = re.compile(
+    r"^("
+    r"heading|header|title|untitled|section|subsection|chapter|"
+    r"placeholder|tbd|to ?do|lorem ipsum|new heading|new section|"
+    r"sample( text)?|example( text)?"
+    r")\s*\d*\s*$",
+    re.IGNORECASE,
+)
+# Phase F (2.4.6): generic/placeholder label text that doesn't describe its control.
+GENERIC_LABEL_TEXT = re.compile(
+    r"^("
+    r"label|field|input|enter text|enter value|placeholder|"
+    r"text box|text field|select|choose|tbd|to ?do|sample"
+    r")\s*\d*\s*[:.\-]?\s*$",
+    re.IGNORECASE,
+)
 HEADING_TAG_LEVELS = {f"h{level}": level for level in range(1, 7)}
 TEXT_INPUT_TYPES = {
     "",
@@ -684,6 +701,8 @@ class HtmlAnalyzer:
         self._rule_3_3_2_labels_or_instructions()
         self._rule_2_4_5_multiple_ways()
         self._rule_1_4_4_viewport_resize()
+        # Phase F additions
+        self._rule_2_4_6_headings_and_labels()
 
     def _run_rendered_rules(self):
         if not self._html_text:
@@ -1772,6 +1791,118 @@ class HtmlAnalyzer:
                 location="HTML head",
                 remediation_id="html_viewport_zoom",
             ))
+
+    # ── Phase F: 2.4.6 Headings and Labels ──────────────────────────────────
+    def _rule_2_4_6_headings_and_labels(self):
+        """WCAG 2.4.6 — Headings and labels must describe topic or purpose.
+        Strict-deterministic checks:
+          - Empty <h1>-<h6> (detected directly from raw HTML)
+          - Heading text matches a known generic placeholder pattern
+          - Form input label text matches a known generic placeholder pattern
+        """
+        # 1. Empty headings — scan raw HTML directly because the parser drops
+        # heading paragraphs that contain no text.
+        empty_headings: List[Dict[str, Any]] = []
+        if self._html_text:
+            empty_re = re.compile(
+                r"<h([1-6])(?:\s[^>]*)?>\s*(?:&nbsp;|&#160;|&#xA0;)?\s*</h\1>",
+                re.IGNORECASE,
+            )
+            for m in empty_re.finditer(self._html_text):
+                empty_headings.append({
+                    "level": int(m.group(1)),
+                    "char_offset": m.start(),
+                })
+
+        # 2. Generic heading text — scan parsed headings.
+        generic_headings: List[Dict[str, Any]] = []
+        for paragraph in (self.fact_sheet.paragraphs or []):
+            tag = (paragraph.style_name or "").lower()
+            if tag not in HEADING_TAG_LEVELS:
+                continue
+            text = (paragraph.text or "").strip()
+            if not text:
+                continue  # already accounted for via raw HTML scan
+            if GENERIC_HEADING_TEXT.match(text):
+                generic_headings.append({
+                    "level": HEADING_TAG_LEVELS[tag],
+                    "index": paragraph.index,
+                    "text": text[:60],
+                })
+
+        # 3. Generic label text — scan parsed inputs with non-empty labels.
+        generic_labels: List[Dict[str, Any]] = []
+        for idx, inp in enumerate(self._inputs or []):
+            label = (inp.label_text or "").strip()
+            if not label:
+                continue  # 4.1.2 / 1.3.1 cover unlabeled inputs separately
+            if GENERIC_LABEL_TEXT.match(label):
+                generic_labels.append({
+                    "index": idx,
+                    "input_type": inp.input_type,
+                    "label_text": label[:60],
+                    "location": inp.location,
+                })
+
+        if not empty_headings and not generic_headings and not generic_labels:
+            return
+
+        # Build evidence summary.
+        evidence_parts: List[str] = []
+        if empty_headings:
+            sample = ", ".join(
+                f"H{h['level']} (offset {h['char_offset']})" for h in empty_headings[:3]
+            )
+            evidence_parts.append(f"{len(empty_headings)} empty heading(s): {sample}")
+        if generic_headings:
+            sample = ", ".join(
+                f"H{h['level']} \"{h['text']}\"" for h in generic_headings[:3]
+            )
+            evidence_parts.append(f"{len(generic_headings)} generic heading(s): {sample}")
+        if generic_labels:
+            sample = ", ".join(
+                f"<label>\"{lbl['label_text']}\"</label>" for lbl in generic_labels[:3]
+            )
+            evidence_parts.append(f"{len(generic_labels)} generic label(s): {sample}")
+
+        total = len(empty_headings) + len(generic_headings) + len(generic_labels)
+        self.fact_sheet.confirmed_findings.append(Finding(
+            criterion_id="2.4.6",
+            criterion_name="Headings and Labels",
+            wcag_level="AA",
+            issue=(
+                f"{total} heading(s)/label(s) do not describe topic or purpose "
+                "(empty or generic placeholder text)."
+            ),
+            evidence="; ".join(evidence_parts) + ".",
+            severity=Severity.MODERATE,
+            why_it_matters=(
+                "Screen reader users navigate by headings and labels. Empty or generic "
+                "text (\"Heading\", \"Section\", \"Label\") tells users nothing about the "
+                "content's topic and forces them to read every line to find what they need."
+            ),
+            remediation_steps=[
+                "📍 WHERE TO FIX: Each empty/generic heading and label in the HTML source.",
+                "  • Replace empty <h1>-<h6> tags with descriptive text or remove them.",
+                "  • Rename placeholder headings (\"Section 1\", \"Heading\") to describe the topic.",
+                "  • Rewrite generic labels to describe the input's purpose (\"Email address\" instead of \"Label\").",
+                "  • Verify by tabbing through the page with a screen reader (NVDA, JAWS, VoiceOver).",
+            ],
+            confidence_tier=ConfidenceTier.CONFIRMED,
+            confidence_label=CONFIDENCE_LABEL[EvidenceSource.DOM_DIRECT],
+            confidence_rationale=(
+                "Empty content and exact-match generic patterns are detected directly "
+                "from the parsed DOM."
+            ),
+            evidence_source=EvidenceSource.DOM_DIRECT,
+            location="Document headings and labels",
+            remediation_id="html_headings_labels_quality",
+            remediation_data={
+                "empty_headings": empty_headings,
+                "generic_headings": generic_headings,
+                "generic_labels": generic_labels,
+            },
+        ))
 
     # ── Phase B: 1.4.11 Non-text Contrast ───────────────────────────────────
     def _rule_1_4_11_non_text_contrast(self, ntc_data: List[Dict[str, Any]]):

@@ -398,6 +398,7 @@ class PptxAnalyzer:
                 self._rule_1_4_4_resize_text(sf, loc_prefix, slide_num)
                 self._rule_3_1_2_language_of_parts(sf, loc_prefix, slide_num)
                 self._rule_1_4_11_non_text_contrast(sf, loc_prefix, slide_num)
+                self._rule_4_1_2_actionable_shape_names(sf, loc_prefix, slide_num)  # Phase E
         self._rule_2_4_2_presentation_title()
         self._rule_1_1_1_background_possible()
         self._rule_2_4_6_slide_title_quality()  # Phase A
@@ -1681,4 +1682,89 @@ class PptxAnalyzer:
             evidence_source=EvidenceSource.XML_DIRECT,
             location=loc,
             remediation_id=f"pptx_non_text_contrast_{slide_num}",
+        ))
+
+    # ── Phase E: 4.1.2 Name, Role, Value (actionable shapes) ────────────────
+    def _rule_4_1_2_actionable_shape_names(self, slide_file: str, loc: str, slide_num: int):
+        """Flag shapes that are interactive (have an <a:hlinkClick>) but lack
+        any accessible name — no descr, no title attribute, AND no visible
+        text inside the shape. Strict-deterministic (XML-only)."""
+        try:
+            slide_xml = self.zip.read(slide_file)
+        except Exception:
+            return
+        try:
+            root = etree.fromstring(slide_xml)
+        except Exception:
+            return
+
+        offenders: List[str] = []
+        for sp in root.iter(f'{{{P}}}sp'):
+            # Skip if no hyperlink anywhere in shape
+            hlinks = list(sp.iter(f'{{{A}}}hlinkClick'))
+            if not hlinks:
+                continue
+            nvSpPr = sp.find(f'{{{P}}}nvSpPr')
+            if nvSpPr is None:
+                continue
+            cNvPr = nvSpPr.find(f'{{{P}}}cNvPr')
+            if cNvPr is None:
+                continue
+            descr = (cNvPr.get('descr') or '').strip()
+            title = (cNvPr.get('title') or '').strip()
+            if descr or title:
+                continue
+            # Skip if marked decorative — that would actually be wrong for an
+            # actionable shape, but treat as out of scope here.
+            if _is_decorative(cNvPr):
+                continue
+            # Check shape text
+            txBody = sp.find(f'{{{P}}}txBody')
+            text = _text_from_txBody(txBody) if txBody is not None else ''
+            if text and text.strip():
+                continue  # Visible link text serves as the name
+            shape_id = cNvPr.get('id', '?')
+            shape_name = cNvPr.get('name', f'Shape_{shape_id}')
+            offenders.append(f"{shape_name} (id={shape_id})")
+
+        if not offenders:
+            return
+
+        sample = ', '.join(offenders[:5])
+        if len(offenders) > 5:
+            sample += f", and {len(offenders) - 5} more"
+
+        self.fact_sheet.confirmed_findings.append(Finding(
+            criterion_id="4.1.2",
+            criterion_name="Name, Role, Value",
+            wcag_level="A",
+            issue=(
+                f"{len(offenders)} hyperlinked shape(s) on {loc.lower()} have no accessible "
+                "name (no descr, no title, no visible text)."
+            ),
+            evidence=(
+                f"Shapes with <a:hlinkClick> but empty cNvPr@descr, empty cNvPr@title, "
+                f"and empty txBody: {sample}."
+            ),
+            severity=Severity.SERIOUS,
+            why_it_matters=(
+                "Hyperlinked shapes act as buttons or links. Without an accessible name, "
+                "screen readers announce them only by role (e.g. 'link') with no indication "
+                "of destination or purpose."
+            ),
+            remediation_steps=[
+                f"📍 WHERE TO FIX: {loc} — shapes: {sample}.",
+                "  • Right-click the shape → View Alt Text → enter a meaningful description.",
+                "  • Or add visible link text inside the shape that describes the destination.",
+                "  • Avoid generic names like 'Shape 1' — use action-oriented names like 'Open team site'.",
+            ],
+            confidence_tier=ConfidenceTier.CONFIRMED,
+            confidence_label=CONFIDENCE_LABEL[EvidenceSource.XML_DIRECT],
+            confidence_rationale=(
+                "Hyperlink presence and absence of descr/title/text are read directly "
+                "from the slide XML."
+            ),
+            evidence_source=EvidenceSource.XML_DIRECT,
+            location=loc,
+            remediation_id=f"pptx_actionable_names_{slide_num}",
         ))

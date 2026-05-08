@@ -703,6 +703,46 @@ class DocxAnalyzer:
             },
         ))
 
+        # Phase E: also emit a 4.1.2 finding — same data, different SC.
+        # Missing alias = missing accessible NAME for the control's role.
+        self.fact_sheet.confirmed_findings.append(Finding(
+            criterion_id="4.1.2",
+            criterion_name="Name, Role, Value",
+            wcag_level="A",
+            issue=(
+                f"{len(missing_labels)} form content control(s) lack an accessible name "
+                "(no w:alias). Screen readers announce only the control's role."
+            ),
+            evidence=(
+                f"Content controls without w:alias/@w:val: {examples}. "
+                "Role is conveyed by the control element (text/checkBox/comboBox/etc.) "
+                "but no programmatic name is exposed."
+            ),
+            severity=Severity.SERIOUS,
+            why_it_matters=(
+                "WCAG 4.1.2 requires every UI control to expose a name, role, and current "
+                "value to assistive technology. A content control without w:alias announces "
+                "as just its role (e.g. 'edit' or 'check box') with no indication of what "
+                "the user is being asked to enter."
+            ),
+            remediation_steps=[
+                "📍 WHERE TO FIX: Word → Developer tab → click each content control → Properties.",
+                "  • Set the Title field to a meaningful label (this becomes w:alias).",
+                "  • Use action-oriented names: 'Patient first name', 'Date of admission', etc.",
+                "  • Avoid generic names like 'Field 1' or 'Text 2'.",
+            ],
+            confidence_tier=ConfidenceTier.CONFIRMED,
+            confidence_label="high",
+            confidence_rationale="Absence of w:alias is read directly from each w:sdtPr node.",
+            evidence_source=EvidenceSource.XML_DIRECT,
+            location="Document form controls",
+            remediation_id="form_control_names_412",
+            remediation_data={
+                "action": "set_content_control_titles",
+                "controls": missing_labels,
+            },
+        ))
+
     def _rule_1_3_1_checkboxes(self):
         if not self.fact_sheet.has_unicode_checkboxes:
             return

@@ -395,6 +395,7 @@ class PdfAnalyzer:
         self._rule_3_1_1_language()
         self._rule_3_1_2_language_parts()
         self._rule_2_4_3_focus_order()  # Phase A: /Tabs entry check on pages with annotations
+        self._rule_1_3_2_reading_order()  # Phase D: structure tree sparsity vs page count
 
     # ── 1.3.1 Info and Relationships ─────────────────────────────────────────
 
@@ -1236,5 +1237,141 @@ class PdfAnalyzer:
             remediation_data={
                 "action": "set_tabs_structure",
                 "pages_affected": problem_pages[:50],
+            },
+        ))
+
+    # ── Phase D: 1.3.2 Meaningful Sequence (reading order) ──────────────────
+
+    def _rule_1_3_2_reading_order(self):
+        """WCAG 1.3.2 — When a tagged PDF has a /StructTreeRoot but the structure
+        tree contains far fewer elements than the document has pages, the reading
+        order is not actually defined for most of the content. Skipped if the
+        document is untagged (covered by 1.3.1)."""
+        if not self._has_structure_tree() or not self._is_tagged():
+            return
+        try:
+            struct_root = self._catalog.get('/StructTreeRoot')
+            if struct_root is None:
+                return
+        except Exception:
+            return
+
+        # Count total structure elements under the root.
+        count = 0
+        # Track whether the first child is /Document (or /Part), which is the
+        # standard PDF/UA pattern for a properly wrapped reading order.
+        first_child_type: Optional[str] = None
+        try:
+            kids = struct_root.get('/K')
+        except Exception:
+            kids = None
+        if kids is None:
+            return
+
+        def _walk(node) -> None:
+            nonlocal count
+            try:
+                if node is None:
+                    return
+                # A struct element has /S (structure type)
+                s = node.get('/S') if hasattr(node, 'get') else None
+                if s is not None:
+                    count += 1
+                k = node.get('/K') if hasattr(node, 'get') else None
+                if k is None:
+                    return
+                if isinstance(k, Array):
+                    for child in k:
+                        try:
+                            _walk(_resolve(child))
+                        except Exception:
+                            pass
+                else:
+                    try:
+                        _walk(_resolve(k))
+                    except Exception:
+                        pass
+            except Exception:
+                return
+
+        try:
+            if isinstance(kids, Array):
+                # capture first child's /S
+                if len(kids) > 0:
+                    try:
+                        first = _resolve(kids[0])
+                        first_child_type = _pdf_str(first.get('/S')) if first else None
+                    except Exception:
+                        first_child_type = None
+                for kid in kids:
+                    try:
+                        _walk(_resolve(kid))
+                    except Exception:
+                        pass
+            else:
+                try:
+                    first = _resolve(kids)
+                    first_child_type = _pdf_str(first.get('/S')) if first else None
+                except Exception:
+                    first_child_type = None
+                _walk(_resolve(kids))
+        except Exception:
+            return
+
+        page_count = max(self._page_count or 1, 1)
+
+        # Threshold: tagged PDF should have at least one structure element per
+        # page on average. Below that, most content is outside the reading order.
+        if count >= page_count:
+            return
+
+        # Build evidence string.
+        wrap_note = ""
+        if first_child_type and first_child_type not in ('/Document', '/Part'):
+            wrap_note = f" Root child is {first_child_type} (expected /Document)."
+
+        self.fact_sheet.confirmed_findings.append(Finding(
+            criterion_id="1.3.2",
+            criterion_name="Meaningful Sequence",
+            wcag_level="A",
+            issue=(
+                f"Tagged PDF has only {count} structure element(s) for {page_count} page(s) — "
+                "reading order is not defined for most content."
+            ),
+            evidence=(
+                f"/StructTreeRoot present, but walking /K yielded {count} structure element(s) "
+                f"vs {page_count} page(s).{wrap_note}"
+            ),
+            severity=Severity.SERIOUS,
+            why_it_matters=(
+                "Screen readers follow the structure tree to determine reading order. "
+                "When the tree is sparse, AT users hear content in raw stream order "
+                "(often columns out of sequence, sidebars interleaved with body, etc.) "
+                "or miss content entirely."
+            ),
+            remediation_steps=[
+                "📍 WHERE TO FIX: Document structure (Tags panel in Acrobat Pro).",
+                "",
+                "HOW TO FIX:",
+                "  • Adobe Acrobat Pro: View → Show/Hide → Navigation Panes → Tags.",
+                "  • Use Accessibility → Autotag Document, then manually verify and reorder via the Tags panel.",
+                "  • Wrap content in a /Document root element with /Sect, /P, /H1-/H6 children in reading order.",
+                "  • Re-export from source (Word, InDesign) with 'Tagged PDF' enabled if available.",
+                "  • Verify with Accessibility → Reading Order tool ('Show Order Panel').",
+            ],
+            confidence_tier=ConfidenceTier.CONFIRMED,
+            confidence_label="high",
+            confidence_rationale=(
+                "Element count obtained by walking /StructTreeRoot via pikepdf and "
+                "compared against the document's page count."
+            ),
+            evidence_source=EvidenceSource.XML_DIRECT,
+            location="Document structure tree",
+            remediation_id="pdf_reading_order_sparse",
+            remediation_data={
+                "action": "rebuild_structure_tree",
+                "structure_elements": count,
+                "page_count": page_count,
+                "first_child_type": first_child_type,
             },
         ))
