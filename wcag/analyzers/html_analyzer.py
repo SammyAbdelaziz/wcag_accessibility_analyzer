@@ -703,6 +703,12 @@ class HtmlAnalyzer:
         self._rule_1_4_4_viewport_resize()
         # Phase F additions
         self._rule_2_4_6_headings_and_labels()
+        # Phase G additions
+        self._rule_2_5_3_label_in_name()
+        self._rule_1_3_4_orientation()
+        self._rule_2_1_1_keyboard_handlers()
+        self._rule_2_2_1_meta_refresh()
+        self._rule_1_4_12_text_spacing_important()
 
     def _run_rendered_rules(self):
         if not self._html_text:
@@ -1902,6 +1908,395 @@ class HtmlAnalyzer:
                 "generic_headings": generic_headings,
                 "generic_labels": generic_labels,
             },
+        ))
+
+    # ── Phase G: 2.5.3 Label in Name ────────────────────────────────────────
+    def _rule_2_5_3_label_in_name(self):
+        """WCAG 2.5.3 — When a control has both an aria-label/aria-labelledby
+        and visible text, the visible text must appear in the accessible
+        name. Otherwise voice-control users who say the visible text cannot
+        activate the control. Strict: only flags when both are present and
+        the visible text is NOT a substring (case-insensitive) of aria-label.
+        """
+        if not self._html_text:
+            return
+        # Find <button>...</button> and <a ...>...</a> with aria-label set.
+        # Single-line, simple body — no nested tags expected for our checks.
+        pattern = re.compile(
+            r"<(button|a)\b([^>]*\baria-label\s*=\s*['\"]([^'\"]+)['\"][^>]*)>"
+            r"(.*?)</\1>",
+            re.IGNORECASE | re.DOTALL,
+        )
+        offenders: List[Dict[str, Any]] = []
+        for m in pattern.finditer(self._html_text):
+            tag = m.group(1).lower()
+            aria_label = m.group(3).strip()
+            inner_html = m.group(4)
+            # Strip nested tags to get visible text only.
+            visible = re.sub(r"<[^>]+>", " ", inner_html)
+            visible = re.sub(r"\s+", " ", visible).strip()
+            if not visible or not aria_label:
+                continue
+            # Substring check (lowercase). 2.5.3 requires that the visible
+            # text (or a close match) appears in the accessible name.
+            if visible.lower() in aria_label.lower():
+                continue
+            offenders.append({
+                "tag": tag,
+                "visible_text": visible[:60],
+                "aria_label": aria_label[:60],
+            })
+
+        if not offenders:
+            return
+
+        sample = "; ".join(
+            f"<{o['tag']}> visible \"{o['visible_text']}\" vs aria-label \"{o['aria_label']}\""
+            for o in offenders[:3]
+        )
+        self.fact_sheet.confirmed_findings.append(Finding(
+            criterion_id="2.5.3",
+            criterion_name="Label in Name",
+            wcag_level="A",
+            issue=(
+                f"{len(offenders)} interactive control(s) have an aria-label that does "
+                "not contain the visible text."
+            ),
+            evidence=f"Mismatched controls: {sample}.",
+            severity=Severity.SERIOUS,
+            why_it_matters=(
+                "Voice-control users (Dragon NaturallySpeaking, Voice Control on macOS/iOS, "
+                "Windows Speech Recognition) say what they see on screen. When the accessible "
+                "name does not contain the visible text, those users cannot activate the "
+                "control by name."
+            ),
+            remediation_steps=[
+                "📍 WHERE TO FIX: Each <button>/<a> with mismatched aria-label and inner text.",
+                "  • Best practice: remove the aria-label entirely and let the visible text be the name.",
+                "  • If you need extra context, prefix the visible text inside aria-label "
+                "(e.g. visible \"Search\" → aria-label \"Search products\").",
+                "  • Verify by reading visible label aloud and matching it to aria-label substring.",
+            ],
+            confidence_tier=ConfidenceTier.CONFIRMED,
+            confidence_label=CONFIDENCE_LABEL[EvidenceSource.DOM_DIRECT],
+            confidence_rationale="Visible text and aria-label are read directly from the source HTML.",
+            evidence_source=EvidenceSource.DOM_DIRECT,
+            location="Interactive controls (button/a)",
+            remediation_id="html_label_in_name",
+            remediation_data={"controls": offenders},
+        ))
+
+    # ── Phase G: 1.3.4 Orientation ──────────────────────────────────────────
+    def _rule_1_3_4_orientation(self):
+        """WCAG 1.3.4 — Content must not restrict its view to a single
+        orientation (portrait/landscape) unless essential. We strictly flag:
+          - <meta name="viewport"> with orientation lock
+          - CSS @media (orientation: portrait/landscape) blocks that
+            unconditionally hide content.
+        Heuristic / strict: detect the patterns; emit a CONFIRMED finding
+        for the meta lock and a POSSIBLE finding for the CSS lock.
+        """
+        if not self._html_text:
+            return
+        # 1. Viewport meta with orientation= (rare but blatant)
+        meta_lock = re.search(
+            r"<meta[^>]+name\s*=\s*['\"]viewport['\"][^>]*content\s*=\s*['\"][^'\"]*orientation\s*=\s*(portrait|landscape)",
+            self._html_text,
+            re.IGNORECASE,
+        )
+        # 2. CSS that pins to one orientation by hiding the other entirely.
+        # Look for @media (orientation: X) { ... display: none ... } where X
+        # explicitly disables the opposite orientation.
+        css_lock_re = re.compile(
+            r"@media[^{]*\(\s*orientation\s*:\s*(portrait|landscape)\s*\)[^{]*\{[^}]*\}",
+            re.IGNORECASE | re.DOTALL,
+        )
+        css_blocks_with_hide = []
+        for m in css_lock_re.finditer(self._html_text):
+            block = m.group(0)
+            if re.search(r"display\s*:\s*none|visibility\s*:\s*hidden", block, re.IGNORECASE):
+                # Match indicates that one orientation hides content.
+                css_blocks_with_hide.append({
+                    "orientation": m.group(1).lower(),
+                    "snippet": block[:120].replace("\n", " "),
+                })
+
+        if not meta_lock and not css_blocks_with_hide:
+            return
+
+        if meta_lock:
+            self.fact_sheet.confirmed_findings.append(Finding(
+                criterion_id="1.3.4",
+                criterion_name="Orientation",
+                wcag_level="AA",
+                issue="Viewport meta tag locks orientation.",
+                evidence=f"Viewport orientation lock: '{meta_lock.group(0)[:120]}'.",
+                severity=Severity.SERIOUS,
+                why_it_matters=(
+                    "Users with mobility disabilities may have devices mounted in a single "
+                    "orientation. Locking the page prevents them from using the content."
+                ),
+                remediation_steps=[
+                    "Remove the orientation= entry from the viewport meta tag.",
+                    "Restructure content so it adapts to both portrait and landscape.",
+                    "Only lock if the content is essential to one orientation (e.g. a piano keyboard).",
+                ],
+                confidence_tier=ConfidenceTier.CONFIRMED,
+                confidence_label=CONFIDENCE_LABEL[EvidenceSource.DOM_DIRECT],
+                confidence_rationale="Viewport meta tag content read directly from the DOM.",
+                evidence_source=EvidenceSource.DOM_DIRECT,
+                location="HTML head",
+                remediation_id="html_orientation_meta_lock",
+            ))
+
+        if css_blocks_with_hide:
+            sample = css_blocks_with_hide[0]["snippet"]
+            self.fact_sheet.possible_findings.append(Finding(
+                criterion_id="1.3.4",
+                criterion_name="Orientation",
+                wcag_level="AA",
+                issue=(
+                    f"{len(css_blocks_with_hide)} CSS @media orientation block(s) "
+                    "hide content via display:none / visibility:hidden."
+                ),
+                evidence=f"Example: {sample}",
+                severity=Severity.MODERATE,
+                why_it_matters=(
+                    "Hiding content based on device orientation may prevent users with "
+                    "fixed-mount devices from accessing functionality."
+                ),
+                remediation_steps=[
+                    "Review each @media (orientation:...) block.",
+                    "If essential, leave as-is; otherwise restructure so content remains accessible in both orientations.",
+                ],
+                confidence_tier=ConfidenceTier.POSSIBLE,
+                confidence_label="medium",
+                confidence_rationale=(
+                    "Pattern detected via static CSS scan; orientation-specific hiding "
+                    "may be intentional and harmless."
+                ),
+                evidence_source=EvidenceSource.DOM_DIRECT,
+                location="CSS",
+                remediation_id="html_orientation_css_hide",
+                remediation_data={"blocks": css_blocks_with_hide},
+            ))
+
+    # ── Phase G: 2.1.1 Keyboard ─────────────────────────────────────────────
+    def _rule_2_1_1_keyboard_handlers(self):
+        """WCAG 2.1.1 — Detect onclick handlers on non-interactive elements
+        (div, span, p, li) that have neither role=button/link nor a
+        keyboard handler (onkeydown/onkeyup/onkeypress) nor tabindex. Such
+        elements are unreachable / unusable from the keyboard.
+        """
+        if not self._html_text:
+            return
+        offenders: List[Dict[str, Any]] = []
+        # Find non-interactive elements with onclick attribute.
+        pattern = re.compile(
+            r"<(div|span|p|li|td|th|img)\b([^>]*\bonclick\s*=[^>]*)>",
+            re.IGNORECASE,
+        )
+        for m in pattern.finditer(self._html_text):
+            tag = m.group(1).lower()
+            attrs = m.group(2)
+            attrs_low = attrs.lower()
+            has_role = re.search(
+                r"\brole\s*=\s*['\"](button|link|menuitem|tab|checkbox|radio|switch)['\"]",
+                attrs_low,
+            )
+            has_tabindex = re.search(r"\btabindex\s*=", attrs_low)
+            has_key_handler = re.search(
+                r"\bonkey(down|up|press)\s*=", attrs_low
+            )
+            if has_role and has_tabindex and has_key_handler:
+                continue
+            missing = []
+            if not has_role:
+                missing.append("role")
+            if not has_tabindex:
+                missing.append("tabindex")
+            if not has_key_handler:
+                missing.append("onkey* handler")
+            offenders.append({
+                "tag": tag,
+                "missing": missing,
+                "snippet": m.group(0)[:120],
+            })
+
+        if not offenders:
+            return
+
+        sample = "; ".join(
+            f"<{o['tag']}> missing: {', '.join(o['missing'])}"
+            for o in offenders[:3]
+        )
+        self.fact_sheet.confirmed_findings.append(Finding(
+            criterion_id="2.1.1",
+            criterion_name="Keyboard",
+            wcag_level="A",
+            issue=(
+                f"{len(offenders)} non-interactive element(s) with onclick "
+                "have no role+tabindex+keyboard handler."
+            ),
+            evidence=f"Affected elements: {sample}.",
+            severity=Severity.SERIOUS,
+            why_it_matters=(
+                "Non-interactive HTML elements with onclick are not reachable by Tab "
+                "and do not respond to Enter/Space. Keyboard users and screen reader "
+                "users cannot activate them."
+            ),
+            remediation_steps=[
+                "📍 WHERE TO FIX: Each <div>/<span>/etc. with onclick.",
+                "  • Best fix: use a <button> or <a href> instead of div/span.",
+                "  • If you must keep the element, add ALL of: role=\"button\" (or link), tabindex=\"0\", and onkeydown handler that triggers on Enter/Space.",
+                "  • Verify with keyboard: Tab to the element, press Enter or Space — it should activate.",
+            ],
+            confidence_tier=ConfidenceTier.CONFIRMED,
+            confidence_label=CONFIDENCE_LABEL[EvidenceSource.DOM_DIRECT],
+            confidence_rationale="onclick / role / tabindex / onkey* attributes read directly from source HTML.",
+            evidence_source=EvidenceSource.DOM_DIRECT,
+            location="Interactive elements",
+            remediation_id="html_keyboard_onclick_handlers",
+            remediation_data={"controls": offenders},
+        ))
+
+    # ── Phase G: 2.2.1 Timing Adjustable ────────────────────────────────────
+    def _rule_2_2_1_meta_refresh(self):
+        """WCAG 2.2.1 — <meta http-equiv="refresh" content="N"> with N > 0
+        forces the page to reload after N seconds with no user control. This
+        is a classic accessibility failure for users who need more time to
+        read content. We strict-match the meta tag and parse the seconds.
+        N=0 (immediate redirect) is a different concern and is also flagged.
+        """
+        if not self._html_text:
+            return
+        pattern = re.compile(
+            r"<meta\b[^>]*\bhttp-equiv\s*=\s*['\"]refresh['\"][^>]*\bcontent\s*=\s*['\"]\s*(\d+)\s*(?:;[^'\"]*)?['\"]",
+            re.IGNORECASE,
+        )
+        matches = list(pattern.finditer(self._html_text))
+        if not matches:
+            return
+
+        offenders = []
+        for m in matches:
+            seconds = int(m.group(1))
+            offenders.append({
+                "seconds": seconds,
+                "snippet": m.group(0)[:120],
+            })
+
+        # All matches reported together.
+        sample = "; ".join(
+            f"{o['seconds']}s refresh: {o['snippet']}"
+            for o in offenders[:3]
+        )
+        self.fact_sheet.confirmed_findings.append(Finding(
+            criterion_id="2.2.1",
+            criterion_name="Timing Adjustable",
+            wcag_level="A",
+            issue=(
+                f"{len(offenders)} <meta http-equiv=\"refresh\"> tag(s) force "
+                "page reload/redirect with no user control."
+            ),
+            evidence=f"Auto-refresh meta tag(s): {sample}.",
+            severity=Severity.SERIOUS,
+            why_it_matters=(
+                "Users who read slowly, use screen readers, or navigate via switch "
+                "devices may not finish before the page refreshes, losing their place "
+                "or being redirected mid-task. WCAG 2.2.1 requires that timing be "
+                "adjustable, extendable, or removable."
+            ),
+            remediation_steps=[
+                "📍 WHERE TO FIX: <head> of the HTML.",
+                "  • Remove the <meta http-equiv=\"refresh\"> tag.",
+                "  • If a redirect is needed, use a server-side 301/302 redirect (no client timer).",
+                "  • If the refresh is for live data, replace with a manual refresh button or SSE/WebSocket update.",
+            ],
+            confidence_tier=ConfidenceTier.CONFIRMED,
+            confidence_label=CONFIDENCE_LABEL[EvidenceSource.DOM_DIRECT],
+            confidence_rationale="Meta refresh tag content is read directly from the HTML source.",
+            evidence_source=EvidenceSource.DOM_DIRECT,
+            location="HTML head",
+            remediation_id="html_meta_refresh",
+            remediation_data={"refreshes": offenders},
+        ))
+
+    # ── Phase G: 1.4.12 Text Spacing ────────────────────────────────────────
+    def _rule_1_4_12_text_spacing_important(self):
+        """WCAG 1.4.12 — Users must be able to override line-height,
+        letter-spacing, word-spacing, and paragraph-spacing without loss of
+        content or functionality. CSS rules that pin these properties with
+        !important prevent assistive bookmarklets / extensions from setting
+        the WCAG-required minimums. Strict regex match on '!important'.
+        """
+        if not self._html_text:
+            return
+        # Match `<prop>: <value> !important` for the four spacing props.
+        pattern = re.compile(
+            r"(line-height|letter-spacing|word-spacing|"
+            r"(?:margin|padding)-(?:top|bottom)|"
+            r"paragraph-spacing)"
+            r"\s*:\s*[^;{}!]+!\s*important",
+            re.IGNORECASE,
+        )
+        matches = list(pattern.finditer(self._html_text))
+        if not matches:
+            return
+
+        offenders: List[Dict[str, Any]] = []
+        seen = set()
+        for m in matches:
+            prop = m.group(1).lower()
+            snippet = m.group(0).strip()[:80]
+            key = (prop, snippet)
+            if key in seen:
+                continue
+            seen.add(key)
+            offenders.append({"property": prop, "snippet": snippet})
+
+        # Only the four "core" 1.4.12 properties trigger a confirmed finding;
+        # margin/padding suggest possible interference but are not direct
+        # violations on their own. Filter accordingly.
+        core_props = {"line-height", "letter-spacing", "word-spacing", "paragraph-spacing"}
+        core_offenders = [o for o in offenders if o["property"] in core_props]
+
+        if not core_offenders:
+            return
+
+        sample = "; ".join(
+            f"{o['property']} pinned via !important ({o['snippet']})"
+            for o in core_offenders[:3]
+        )
+        self.fact_sheet.confirmed_findings.append(Finding(
+            criterion_id="1.4.12",
+            criterion_name="Text Spacing",
+            wcag_level="AA",
+            issue=(
+                f"{len(core_offenders)} CSS rule(s) pin text-spacing properties "
+                "with !important, blocking user overrides."
+            ),
+            evidence=f"!important rules on text-spacing properties: {sample}.",
+            severity=Severity.MODERATE,
+            why_it_matters=(
+                "WCAG 1.4.12 requires content to remain functional when users override "
+                "line-height to >= 1.5, letter-spacing to >= 0.12em, word-spacing to "
+                ">= 0.16em, and paragraph spacing to >= 2x font size. !important blocks "
+                "those overrides via assistive bookmarklets and extensions."
+            ),
+            remediation_steps=[
+                "📍 WHERE TO FIX: CSS rules in <style> blocks or external stylesheets.",
+                "  • Remove the !important flag from line-height, letter-spacing, word-spacing, paragraph spacing.",
+                "  • If specificity was the reason for !important, refactor the selector instead.",
+                "  • Test by applying the WCAG 1.4.12 bookmarklet (e.g. Steve Faulkner's) to verify content reflows without loss.",
+            ],
+            confidence_tier=ConfidenceTier.CONFIRMED,
+            confidence_label=CONFIDENCE_LABEL[EvidenceSource.DOM_DIRECT],
+            confidence_rationale="CSS source scanned directly; !important on the four 1.4.12 properties detected.",
+            evidence_source=EvidenceSource.DOM_DIRECT,
+            location="CSS",
+            remediation_id="html_text_spacing_important",
+            remediation_data={"rules": core_offenders},
         ))
 
     # ── Phase B: 1.4.11 Non-text Contrast ───────────────────────────────────
