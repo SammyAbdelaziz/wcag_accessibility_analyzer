@@ -383,6 +383,7 @@ class PptxAnalyzer:
         for slide_num, shapes in enumerate(fs.slides, 1):
             loc_prefix = f"Slide {slide_num}"
             self._rule_1_1_1_images(shapes, loc_prefix)
+            self._rule_1_4_5_images_of_text(shapes, loc_prefix)
             self._rule_1_3_1_freeform(shapes, loc_prefix)
             self._rule_1_3_1_list_levels(shapes, loc_prefix)
             self._rule_1_3_2_reading_order(shapes, loc_prefix)
@@ -392,12 +393,14 @@ class PptxAnalyzer:
             # Rules that need raw slide XML
             if slide_num <= len(slide_files):
                 sf = slide_files[slide_num - 1]
+                self._rule_1_4_1_color_only(sf, loc_prefix, slide_num)
                 self._rule_1_4_3_contrast(sf, loc_prefix, slide_num)
-                self._rule_2_4_4_link_text(sf, slide_rels.get(sf), loc_prefix, slide_num)
-
-        self._rule_3_1_1_language()
+                self._rule_1_4_4_resize_text(sf, loc_prefix, slide_num)
+                self._rule_3_1_2_language_of_parts(sf, loc_prefix, slide_num)
+                self._rule_1_4_11_non_text_contrast(sf, loc_prefix, slide_num)
         self._rule_2_4_2_presentation_title()
         self._rule_1_1_1_background_possible()
+        self._rule_2_4_6_slide_title_quality()  # Phase A
 
     def _rule_1_1_1_images(self, shapes: List[ShapeInfo], loc: str):
         for s in shapes:
@@ -740,6 +743,137 @@ class PptxAnalyzer:
                 remediation_data={"action": "set_doc_title"},
             ))
 
+    def _rule_1_4_1_color_only(self, slide_path: str, loc: str, slide_num: int):
+        """WCAG 1.4.1 Use of Color (A Level)
+        
+        Detect colored text that appears to use color alone to convey meaning,
+        without additional non-color cues (text labels, icons, patterns, etc.).
+        Common case: status indicators in red/green/amber without labels.
+        """
+        import re
+        P = 'http://schemas.openxmlformats.org/presentationml/2006/main'
+        A = 'http://schemas.openxmlformats.org/drawingml/2006/main'
+        
+        STATUS_KEYWORDS = re.compile(
+            r'\b(pass|fail|success|error|warning|alert|critical|high|medium|low|red|green|amber|yellow|ok|done|pending|blocked|active|inactive)\b',
+            re.IGNORECASE
+        )
+        NON_COLOR_CUES = re.compile(
+            r'[✓✗✔✘●■▲★†‡❌⛔👍👎]|\(\s*[✓✗]\s*\)'
+        )
+        STATUS_COLOR_PREFIXES = {
+            'red': ['#ff', '#f0', '#e0', '#d0'],
+            'green': ['#0f', '#00ff', '#00e', '#0d0', '#0a0'],
+            'amber': ['#ffa', '#ff8', '#ff6', '#f90'],
+        }
+        
+        def _category(hex_val):
+            """Categorize a hex color as red, green, or amber."""
+            hex_upper = hex_val.upper()
+            for cat, prefixes in STATUS_COLOR_PREFIXES.items():
+                if any(hex_upper.startswith(p) for p in prefixes):
+                    return cat
+            return None
+
+        try:
+            content = self.zip.read(slide_path)
+            root = etree.fromstring(content)
+        except Exception:
+            return
+
+        suspects = []
+        for txBody in root.findall(f'.//{{{P}}}txBody'):
+            parent = txBody.getparent()
+            cNvPr = parent.find(f'.//{{{P}}}cNvPr') if parent is not None else None
+            shape_name = cNvPr.get('name', 'unknown') if cNvPr is not None else 'unknown'
+
+            for p in txBody.findall(f'{{{A}}}p'):
+                full_text = ''.join(t.text or '' for t in p.findall(f'.//{{{A}}}t')).strip()
+                if not full_text:
+                    continue
+                for r in p.findall(f'{{{A}}}r'):
+                    rPr = r.find(f'{{{A}}}rPr')
+                    if rPr is None:
+                        continue
+                    solidFill = rPr.find(f'{{{A}}}solidFill')
+                    if solidFill is None:
+                        continue
+                    srgbClr = solidFill.find(f'{{{A}}}srgbClr')
+                    if srgbClr is None:
+                        continue  # skip scheme colors
+                    hex_val = srgbClr.get('val', '')
+                    if len(hex_val) != 6:
+                        continue
+                    category = _category(hex_val)
+                    if not category:
+                        continue  # not a status color
+                    run_text = ''.join(t.text or '' for t in r.findall(f'{{{A}}}t')).strip()
+                    if not run_text:
+                        continue
+                    # Check if color is the sole carrier of meaning
+                    if STATUS_KEYWORDS.search(run_text) or STATUS_KEYWORDS.search(full_text):
+                        continue  # text itself indicates status
+                    if NON_COLOR_CUES.search(run_text) or NON_COLOR_CUES.search(full_text):
+                        continue  # has non-color cue
+                    if len(run_text) > 40 or len(run_text.split()) > 6:
+                        continue  # too long to be a status indicator
+                    suspects.append((category, hex_val.upper(), run_text[:60], shape_name))
+
+        if not suspects:
+            return
+
+        examples = suspects[:5]
+        more = len(suspects) - 5
+        examples_str = '; '.join(
+            f"'{e[2]}' in '{e[3]}' ({e[0]} #{e[1]})" for e in examples
+        )
+        if more > 0:
+            examples_str += f" (and {more} more)"
+        
+        self.fact_sheet.possible_findings.append(Finding(
+            criterion_id="1.4.1",
+            criterion_name="Use of Color",
+            wcag_level="A",
+            issue=(
+                f"{len(suspects)} colored text run(s) on {loc} "
+                "appear to use color alone to convey meaning."
+            ),
+            evidence=(
+                f"Runs colored with status colors (red/green/amber) where "
+                f"neither the run nor its paragraph contains a status keyword "
+                f"or non-color cue. Examples: {examples_str}."
+            ),
+            severity=Severity.MODERATE,
+            why_it_matters=(
+                "Users who are colorblind, use screen readers, or print in "
+                "grayscale lose the meaning entirely if color is the only "
+                "indicator. WCAG 1.4.1 requires at least one additional "
+                "non-color cue."
+            ),
+            remediation_steps=[
+                f"Locate the colored runs on {loc} listed in the evidence.",
+                "Add a non-color cue: a status word (e.g. 'Failed', 'High risk'), "
+                "a symbol (✓ / ✗ / ⛔), or bold/italic emphasis with a label.",
+                "Verify by viewing the slide in grayscale (View → Grayscale) — "
+                "the meaning should still be clear.",
+            ],
+            confidence_tier=ConfidenceTier.POSSIBLE,
+            confidence_label="medium",
+            confidence_rationale=(
+                "Color usage detected directly from a:srgbClr XML attributes; "
+                "context absence is heuristic and may miss domain-specific "
+                "status terms — manual review recommended."
+            ),
+            evidence_source=EvidenceSource.XML_INFERRED,
+            location=loc,
+            remediation_id=f"color_only_meaning_{slide_num}",
+            remediation_data={
+                "slide": slide_num,
+                "action": "add_non_color_cue",
+                "shapes": list(dict.fromkeys(s[3] for s in suspects)),
+            },
+        ))
+
     def _rule_1_4_3_contrast(self, slide_path: str, loc: str, slide_num: int):
         """
         Detect contrast failures using the ThemeResolver for full scheme color support.
@@ -873,6 +1007,379 @@ class PptxAnalyzer:
                 remediation_data={"slide": slide_num, "action": "fix_contrast", "shapes": shapes_affected},
             ))
 
+    def _rule_1_4_5_images_of_text(self, shapes: List[ShapeInfo], loc: str):
+        """WCAG 1.4.5 Images of Text (AA)
+        
+        Detect images that appear to be screenshots or text diagrams using heuristics:
+        - Filename keywords: screenshot, code, diagram, chart, formula, etc.
+        - Missing or empty alt text
+        - Confidence scoring to minimize false positives
+        """
+        suspects = []
+        
+        for shape in shapes:
+            if shape.shape_type != 'image':
+                continue
+            if shape.is_decorative:
+                continue  # Explicitly marked decorative
+            
+            confidence = 0
+            flags = []
+            
+            # Flag 1: No alt text (2 points)
+            if shape.alt_text is None:
+                confidence += 2
+                flags.append("no alt text")
+            elif (shape.alt_text or "").strip() == "":
+                confidence += 1
+                flags.append("empty alt text")
+            
+            # Flag 2: Suspicious filename keywords (3 points)
+            if shape.shape_name:
+                name_lower = shape.shape_name.lower()
+                keywords = ['screenshot', 'code', 'diagram', 'chart', 'formula',
+                           'graph', 'equation', 'pseudocode', 'snippet']
+                for kw in keywords:
+                    if kw in name_lower:
+                        confidence += 3
+                        flags.append(f'filename contains "{kw}"')
+                        break  # Count only one keyword match
+            
+            # Aggregate: flag if confidence >= 3
+            if confidence >= 3:
+                suspects.append({
+                    'shape': shape,
+                    'confidence': confidence,
+                    'flags': flags,
+                })
+        
+        if not suspects:
+            return
+        
+        # Build evidence string with examples
+        examples = []
+        for s in suspects[:3]:
+            flags_str = ', '.join(s['flags'])
+            examples.append(f"'{s['shape'].shape_name}' ({flags_str})")
+        more = len(suspects) - 3
+        example_str = '; '.join(examples)
+        if more > 0:
+            example_str += f"; and {more} more"
+        
+        self.fact_sheet.possible_findings.append(Finding(
+            criterion_id="1.4.5",
+            criterion_name="Images of Text",
+            wcag_level="AA",
+            issue=(
+                f"{len(suspects)} image(s) in {loc} appear to be screenshots or text diagrams. "
+                "If they contain text, that text must be described in alt text."
+            ),
+            evidence=(
+                f"Images flagged by heuristic (filename keywords and/or missing alt text). "
+                f"Examples: {example_str}. Manual review required to confirm content."
+            ),
+            severity=Severity.MODERATE,
+            why_it_matters=(
+                "WCAG 1.4.5 Images of Text (Level AA) requires that text not be presented "
+                "as images alone. If these images contain text (code, diagrams with labels, "
+                "formulas), that text must be provided in alt text or as actual text."
+            ),
+            remediation_steps=[
+                f"For each flagged image in {loc}:",
+                "1. Review the image to confirm it contains text.",
+                "2. If yes, add descriptive alt text covering all text content.",
+                "3. Right-click → Edit Alt Text and provide a complete, text-based description.",
+                "4. If the image is purely decorative, mark it as such.",
+            ],
+            confidence_tier=ConfidenceTier.POSSIBLE,
+            confidence_label="medium",
+            confidence_rationale=(
+                "Heuristic-based detection: suspicious filename keywords and missing alt text. "
+                "Manual review required to confirm the image actually contains text that needs alt text."
+            ),
+            evidence_source=EvidenceSource.XML_INFERRED,
+            location=loc,
+            remediation_id=f"pptx_images_of_text_{loc.replace(' ', '_')}",
+            remediation_data={
+                "action": "review_image_alt_text",
+                "affected_images": [s['shape'].shape_name for s in suspects],
+                "count": len(suspects),
+            },
+        ))
+
+    def _rule_1_4_4_resize_text(self, slide_path: str, loc: str, slide_num: int):
+        """WCAG 1.4.4 Resize Text (AA Level)
+        
+        Detect text that uses fixed font sizes, especially very small sizes that may
+        become unreadable if the user's browser/viewer zoom doesn't apply.
+        Note: PPTX presentations in LibreOffice/PowerPoint can be zoomed, but
+        embedded fixed-size text may not scale with the presentation view.
+        """
+        P = 'http://schemas.openxmlformats.org/presentationml/2006/main'
+        A = 'http://schemas.openxmlformats.org/drawingml/2006/main'
+        
+        TINY_THRESHOLD_PT = 8  # Warn on anything < 8pt (hard to read at 200% zoom)
+        VERY_SMALL_THRESHOLD_PT = 6  # Critical on anything < 6pt
+
+        try:
+            content = self.zip.read(slide_path)
+            root = etree.fromstring(content)
+        except Exception:
+            return
+
+        suspects = {
+            'tiny': [],      # 6-8pt
+            'very_small': [] # < 6pt
+        }
+        
+        for txBody in root.findall(f'.//{{{P}}}txBody'):
+            parent = txBody.getparent()
+            cNvPr = parent.find(f'.//{{{P}}}cNvPr') if parent is not None else None
+            shape_name = cNvPr.get('name', 'unknown') if cNvPr is not None else 'unknown'
+
+            for p in txBody.findall(f'{{{A}}}p'):
+                for r in p.findall(f'{{{A}}}r'):
+                    rPr = r.find(f'{{{A}}}rPr')
+                    if rPr is None:
+                        continue
+                    
+                    # Font size in PowerPoint is specified in 1/100 of a point (sz attribute)
+                    sz_str = rPr.get('sz')
+                    if not sz_str or not sz_str.isdigit():
+                        continue
+                    
+                    sz_hundredths = int(sz_str)
+                    sz_points = sz_hundredths / 100.0
+                    
+                    run_text = ''.join(t.text or '' for t in r.findall(f'{{{A}}}t')).strip()
+                    if not run_text:
+                        continue
+                    
+                    if sz_points < VERY_SMALL_THRESHOLD_PT:
+                        suspects['very_small'].append({
+                            'text': run_text[:50],
+                            'size_pt': round(sz_points, 1),
+                            'shape': shape_name
+                        })
+                    elif sz_points < TINY_THRESHOLD_PT:
+                        suspects['tiny'].append({
+                            'text': run_text[:50],
+                            'size_pt': round(sz_points, 1),
+                            'shape': shape_name
+                        })
+
+        # Build findings from very_small (critical) and tiny (moderate)
+        if suspects['very_small']:
+            examples = suspects['very_small'][:3]
+            examples_str = '; '.join(
+                f"'{e['text']}' ({e['size_pt']}pt in {e['shape']})" for e in examples
+            )
+            more = len(suspects['very_small']) - 3
+            if more > 0:
+                examples_str += f" (and {more} more)"
+            
+            self.fact_sheet.critical_findings.append(Finding(
+                criterion_id="1.4.4",
+                criterion_name="Resize Text",
+                wcag_level="AA",
+                issue=(
+                    f"{len(suspects['very_small'])} text run(s) on {loc} "
+                    "use font sizes < 6 points, which may be unreadable when zoomed."
+                ),
+                evidence=(
+                    f"Text runs with explicitly set font sizes below 6pt. Examples: {examples_str}."
+                ),
+                severity=Severity.CRITICAL,
+                why_it_matters=(
+                    "While modern PPTX viewers generally support zoom, any text "
+                    "that is already very small (< 6pt) becomes illegible at 200% zoom. "
+                    "WCAG 1.4.4 requires text to be resizable to at least 200% without "
+                    "loss of content or functionality. Very small fixed text fails this."
+                ),
+                remediation_steps=[
+                    f"Open {loc} in PowerPoint/LibreOffice.",
+                    "Find the very small text (look for anything under 6pt in the font size dropdown).",
+                    "Select the text and increase its size to at least 11pt (preferably 12pt+).",
+                    "Test by zooming the presentation to 200% — text should remain readable.",
+                ],
+                confidence_tier=ConfidenceTier.CONFIRMED,
+                confidence_label="high",
+                confidence_rationale=(
+                    "Font size is an explicit XML attribute; < 6pt is objectively very small. "
+                    "This is a confirmed accessibility issue."
+                ),
+                evidence_source=EvidenceSource.XML_INFERRED,
+                location=loc,
+                remediation_id=f"resize_text_very_small_{slide_num}",
+                remediation_data={
+                    "slide": slide_num,
+                    "action": "increase_font_size",
+                    "threshold_pt": VERY_SMALL_THRESHOLD_PT,
+                    "affected_shapes": list(dict.fromkeys(e['shape'] for e in suspects['very_small'])),
+                },
+            ))
+
+        if suspects['tiny'] and not suspects['very_small']:  # Only report if not already critical
+            examples = suspects['tiny'][:3]
+            examples_str = '; '.join(
+                f"'{e['text']}' ({e['size_pt']}pt in {e['shape']})" for e in examples
+            )
+            more = len(suspects['tiny']) - 3
+            if more > 0:
+                examples_str += f" (and {more} more)"
+            
+            self.fact_sheet.possible_findings.append(Finding(
+                criterion_id="1.4.4",
+                criterion_name="Resize Text",
+                wcag_level="AA",
+                issue=(
+                    f"{len(suspects['tiny'])} text run(s) on {loc} "
+                    "use font sizes 6–8 points, which may be hard to read at 200% zoom."
+                ),
+                evidence=(
+                    f"Text runs with explicitly set font sizes between 6–8pt. Examples: {examples_str}."
+                ),
+                severity=Severity.MODERATE,
+                why_it_matters=(
+                    "Text smaller than 8pt may become unreadable when the presentation "
+                    "is zoomed to 200% or when displayed on devices with lower resolution. "
+                    "WCAG 1.4.4 requires content to remain usable at 200% zoom."
+                ),
+                remediation_steps=[
+                    f"Open {loc} in PowerPoint/LibreOffice.",
+                    "Find text in the 6–8pt range (check the font size dropdown).",
+                    "Consider increasing to 11pt or larger for better readability.",
+                    "Test at 200% zoom to confirm text is legible.",
+                ],
+                confidence_tier=ConfidenceTier.POSSIBLE,
+                confidence_label="medium",
+                confidence_rationale=(
+                    "Font size is explicit in XML; 6–8pt is objectively small. "
+                    "Readability at 200% zoom is heuristic and device-dependent."
+                ),
+                evidence_source=EvidenceSource.XML_INFERRED,
+                location=loc,
+                remediation_id=f"resize_text_tiny_{slide_num}",
+                remediation_data={
+                    "slide": slide_num,
+                    "action": "increase_font_size",
+                    "threshold_pt": TINY_THRESHOLD_PT,
+                    "affected_shapes": list(dict.fromkeys(e['shape'] for e in suspects['tiny'])),
+                },
+            ))
+
+    def _rule_3_1_2_language_of_parts(self, slide_path: str, loc: str, slide_num: int):
+        """WCAG 3.1.2 Language of Parts (AA Level)
+        
+        Detect text runs that explicitly declare a language (xml:lang) different from
+        the document/slide language. This is usually correct (e.g., a French phrase in
+        an English slide), but the presence of explicit language markers on individual
+        runs is reported for verification.
+        """
+        P = 'http://schemas.openxmlformats.org/presentationml/2006/main'
+        A = 'http://schemas.openxmlformats.org/drawingml/2006/main'
+        XML_NS = 'http://www.w3.org/XML/1998/namespace'
+
+        try:
+            content = self.zip.read(slide_path)
+            root = etree.fromstring(content)
+        except Exception:
+            return
+
+        # Get document/slide language (from slide properties or root element)
+        slide_lang = None
+        props = root.find(f'.//{{{P}}}cSld/{{{P}}}spPr/{{{A}}}extLst')
+        if props is not None:
+            # Try to infer from first text element if document lang not explicit
+            pass
+        
+        # Look for run-level language attributes
+        parts_with_lang = []
+        for txBody in root.findall(f'.//{{{P}}}txBody'):
+            parent = txBody.getparent()
+            cNvPr = parent.find(f'.//{{{P}}}cNvPr') if parent is not None else None
+            shape_name = cNvPr.get('name', 'unknown') if cNvPr is not None else 'unknown'
+
+            for p in txBody.findall(f'{{{A}}}p'):
+                for r in p.findall(f'{{{A}}}r'):
+                    rPr = r.find(f'{{{A}}}rPr')
+                    if rPr is None:
+                        continue
+                    
+                    # Check for xml:lang attribute on run properties
+                    lang_attr = rPr.get(f'{{{XML_NS}}}lang')
+                    if not lang_attr:
+                        continue
+                    
+                    run_text = ''.join(t.text or '' for t in r.findall(f'{{{A}}}t')).strip()
+                    if not run_text:
+                        continue
+                    
+                    parts_with_lang.append({
+                        'text': run_text[:60],
+                        'lang': lang_attr,
+                        'shape': shape_name
+                    })
+
+        if not parts_with_lang:
+            return
+
+        examples = parts_with_lang[:5]
+        examples_str = '; '.join(
+            f"'{e['text']}' (lang={e['lang']} in {e['shape']})" for e in examples
+        )
+        more = len(parts_with_lang) - 5
+        if more > 0:
+            examples_str += f" (and {more} more)"
+
+        self.fact_sheet.advisory_findings.append(Finding(
+            criterion_id="3.1.2",
+            criterion_name="Language of Parts",
+            wcag_level="AA",
+            issue=(
+                f"{len(parts_with_lang)} text run(s) on {loc} "
+                "explicitly declare a language tag (xml:lang attribute)."
+            ),
+            evidence=(
+                f"Text runs with explicit xml:lang attributes detected. Examples: {examples_str}. "
+                f"This is usually correct when a slide contains phrases in a language different "
+                f"from the document's primary language."
+            ),
+            severity=Severity.MINOR,
+            why_it_matters=(
+                "Screen readers and other assistive technologies use language markup to pronounce "
+                "text correctly. When parts of text are in a different language, they should be "
+                "explicitly marked. However, correct language markup depends on accurate lang values; "
+                "invalid or incorrect tags can mislead assistive tools. WCAG 3.1.2 requires that "
+                "when a change of language occurs, it must be programmatically determinable — "
+                "which you are doing correctly with xml:lang."
+            ),
+            remediation_steps=[
+                "Review each detected language-marked text run to verify the lang attribute is correct.",
+                "Common valid codes: 'en' (English), 'fr' (French), 'es' (Spanish), 'de' (German), etc.",
+                "Ensure lang codes are valid ISO 639-1 or RFC 5646 language tags.",
+                "If a run is NOT actually in a different language, remove the xml:lang attribute.",
+                "Test with a screen reader to confirm text is pronounced in the correct language.",
+            ],
+            confidence_tier=ConfidenceTier.POSSIBLE,
+            confidence_label="medium",
+            confidence_rationale=(
+                "Language markup is an explicit XML attribute and is correctly detected. "
+                "However, whether the markup is semantically correct (i.e., the declared language "
+                "matches the actual text language) requires manual verification."
+            ),
+            evidence_source=EvidenceSource.XML_INFERRED,
+            location=loc,
+            remediation_id=f"language_of_parts_{slide_num}",
+            remediation_data={
+                "slide": slide_num,
+                "action": "verify_language_markup",
+                "count": len(parts_with_lang),
+                "affected_shapes": list(dict.fromkeys(e['shape'] for e in parts_with_lang)),
+                "languages_found": list(dict.fromkeys(e['lang'] for e in parts_with_lang)),
+            },
+        ))
+
     def _rule_2_4_4_link_text(self, slide_path: str, rels_bytes: Optional[bytes], loc: str, slide_num: int):
         """Check hyperlinks in slide for non-descriptive link text."""
         try:
@@ -941,13 +1448,34 @@ class PptxAnalyzer:
                         ))
 
     def _rule_1_1_1_background_possible(self):
-        """Background images in slide master/layout are never in slide XML."""
+        """Background images in slide master/layout are never in slide XML.
+
+        Only fires when the .pptx actually contains master/layout image
+        references — otherwise the advisory would be noise on every deck.
+        """
+        # Look for any image reference inside slideMaster/slideLayout rel files.
+        master_layout_image_found = False
+        for name in self.zip.namelist():
+            if not (name.startswith('ppt/slideMasters/_rels/')
+                    or name.startswith('ppt/slideLayouts/_rels/')):
+                continue
+            try:
+                content = self.zip.read(name).decode('utf-8', errors='replace')
+            except KeyError:
+                continue
+            # Image relationships use Type ending in /image
+            if 'image"' in content or "/image\"" in content or '/image' in content.lower():
+                master_layout_image_found = True
+                break
+        if not master_layout_image_found:
+            return
+
         self.fact_sheet.possible_findings.append(Finding(
             criterion_id="1.1.1",
             criterion_name="Non-text Content",
             wcag_level="A",
-            issue="Background images set via slide master or layout cannot be verified from slide content alone.",
-            evidence="Background images in slide master/layout do not appear in individual slide XML and cannot be checked programmatically without rendering.",
+            issue="Background or decorative images in slide master/layout cannot be verified from slide content alone.",
+            evidence="Slide master or layout relationships reference image parts that don't appear in individual slide XML.",
             severity=Severity.CRITICAL,
             why_it_matters="Decorative backgrounds are fine, but informational images in the master/layout would be inaccessible to all slides using that layout.",
             remediation_steps=[
@@ -957,6 +1485,200 @@ class PptxAnalyzer:
             ],
             confidence_tier=ConfidenceTier.POSSIBLE,
             confidence_label="low",
-            confidence_rationale="This is an architectural limitation: slide master backgrounds are outside individual slide XML scope.",
+            confidence_rationale="Image references found in master/layout relationships; semantic role requires manual review.",
             evidence_source=EvidenceSource.XML_INFERRED,
+            location="presentation",
+            remediation_id="pptx_master_images_review",
+        ))
+
+    def _rule_2_4_6_slide_title_quality(self):
+        """WCAG 2.4.6 — Headings and Labels. Detect slide title quality issues
+        beyond generic placeholder text (very short, duplicates, all-caps shouting)."""
+        slides = self.fact_sheet.slides or []
+        if len(slides) < 2:
+            return
+        seen_titles: Dict[str, List[int]] = {}
+        very_short = []
+        for slide_num, shapes in enumerate(slides, 1):
+            title_shapes = [s for s in shapes if s.shape_type == 'title']
+            for s in title_shapes:
+                text = (s.text_content or '').strip()
+                if not text:
+                    continue
+                # Track duplicates
+                key = text.lower()
+                seen_titles.setdefault(key, []).append(slide_num)
+                # Very short titles (1-2 chars, just a number/letter) — likely not descriptive
+                if len(text) <= 2 and not text.isdigit():
+                    very_short.append((slide_num, text))
+
+        # Duplicate titles across multiple slides
+        duplicates = {t: nums for t, nums in seen_titles.items() if len(nums) > 1}
+        if duplicates:
+            for t, nums in list(duplicates.items())[:5]:
+                # Use first slide's original-cased title for the issue text.
+                first_slide_idx = nums[0] - 1
+                title_text = next(
+                    (s.text_content for s in slides[first_slide_idx]
+                     if s.shape_type == 'title'
+                     and (s.text_content or '').strip().lower() == t),
+                    t,
+                )
+                self.fact_sheet.confirmed_findings.append(Finding(
+                    criterion_id="2.4.6",
+                    criterion_name="Headings and Labels",
+                    wcag_level="AA",
+                    issue=(
+                        f"Slide title '{title_text}' is reused on slides {nums} — "
+                        "screen-reader users cannot distinguish slides by title."
+                    ),
+                    evidence=f"Title '{title_text}' detected on slides {nums} via direct text comparison.",
+                    severity=Severity.MINOR,
+                    why_it_matters=(
+                        "Screen reader users navigating by slide title cannot tell duplicated slides apart. "
+                        "Each slide title should describe its specific content."
+                    ),
+                    remediation_steps=[
+                        f"Rename one of the slides currently titled '{title_text}' so each title is unique.",
+                        "If slides genuinely cover the same topic, append context (e.g. 'Sales (continued)').",
+                    ],
+                    confidence_tier=ConfidenceTier.CONFIRMED,
+                    confidence_label=CONFIDENCE_LABEL[EvidenceSource.TEXT_CONTENT],
+                    confidence_rationale="Duplicate titles detected via direct text comparison; semantic intent may still be reviewed.",
+                    evidence_source=EvidenceSource.TEXT_CONTENT,
+                    location=f"slides {nums}",
+                    remediation_id=f"duplicate_slide_titles_{nums[0]}",
+                ))
+            # Keep the legacy summarizing possible-finding so Phase A remediation_id
+            # 'pptx_title_duplicates' still surfaces (used by triage UI).
+            sample = list(duplicates.items())[:3]
+            sample_str = "; ".join(f"'{t}' on slides {nums}" for t, nums in sample)
+            self.fact_sheet.possible_findings.append(Finding(
+                criterion_id="2.4.6",
+                criterion_name="Headings and Labels",
+                wcag_level="AA",
+                issue=f"{len(duplicates)} slide title(s) appear on multiple slides — titles may not be unique enough.",
+                evidence=f"Duplicate titles: {sample_str}",
+                severity=Severity.MINOR,
+                why_it_matters=(
+                    "Screen reader users navigating by slide title cannot distinguish between slides "
+                    "that share identical titles. Each slide title should describe its specific content."
+                ),
+                remediation_steps=[
+                    "Make each slide's title distinct (e.g., 'Q1 Sales' vs 'Q2 Sales' rather than both being 'Sales').",
+                    "If slides genuinely cover the same topic, append context (e.g., 'Sales (continued)').",
+                ],
+                confidence_tier=ConfidenceTier.POSSIBLE,
+                confidence_label="medium",
+                confidence_rationale="Duplicate titles detected via direct text comparison; review for intentional grouping.",
+                evidence_source=EvidenceSource.TEXT_CONTENT,
+                location="presentation",
+                remediation_id="pptx_title_duplicates",
+            ))
+
+        if very_short:
+            sample = "; ".join(f"slide {n}: '{t}'" for n, t in very_short[:3])
+            self.fact_sheet.possible_findings.append(Finding(
+                criterion_id="2.4.6",
+                criterion_name="Headings and Labels",
+                wcag_level="AA",
+                issue=f"{len(very_short)} slide title(s) are very short (1-2 characters) and may not be descriptive.",
+                evidence=f"Short titles: {sample}",
+                severity=Severity.MINOR,
+                why_it_matters=(
+                    "Single-character or two-character titles rarely describe slide content meaningfully."
+                ),
+                remediation_steps=[
+                    "Expand each short title to describe what the slide covers.",
+                ],
+                confidence_tier=ConfidenceTier.POSSIBLE,
+                confidence_label="medium",
+                confidence_rationale="Title length is statically measurable; semantic adequacy requires review.",
+                evidence_source=EvidenceSource.TEXT_CONTENT,
+                location="presentation",
+                remediation_id="pptx_title_too_short",
+            ))
+
+    # ── Phase B: 1.4.11 Non-text Contrast ───────────────────────────────────
+    def _rule_1_4_11_non_text_contrast(self, slide_file: str, loc: str, slide_num: int):
+        """WCAG 1.4.11 — Detect shape outline vs shape fill contrast < 3:1.
+
+        Strictly deterministic: only flags shapes that have BOTH an explicit
+        srgbClr line color AND an explicit srgbClr fill color (no theme or
+        inheritance guessing — keeps confidence high)."""
+        from wcag.common.non_text_contrast import evaluate_pair, MIN_NON_TEXT_CONTRAST
+        try:
+            content = self.zip.read(slide_file)
+        except KeyError:
+            return
+        try:
+            root = etree.fromstring(content)
+        except etree.XMLSyntaxError:
+            return
+
+        offenders: List[Tuple[str, str, str, float]] = []
+        for sp in root.iter(f'{{{P}}}sp'):
+            spPr = sp.find(f'{{{P}}}spPr')
+            if spPr is None:
+                continue
+            # Direct fill (not inside <a:ln>)
+            fill_hex: Optional[str] = None
+            for child in spPr:
+                if child.tag == f'{{{A}}}solidFill':
+                    srgb = child.find(f'{{{A}}}srgbClr')
+                    if srgb is not None:
+                        fill_hex = srgb.get('val')
+                    break
+            # Line color
+            line = spPr.find(f'{{{A}}}ln')
+            line_hex: Optional[str] = None
+            if line is not None:
+                ln_fill = line.find(f'{{{A}}}solidFill')
+                if ln_fill is not None:
+                    srgb = ln_fill.find(f'{{{A}}}srgbClr')
+                    if srgb is not None:
+                        line_hex = srgb.get('val')
+            if not (fill_hex and line_hex):
+                continue
+            result = evaluate_pair(line_hex, fill_hex)
+            if not result:
+                continue
+            ratio, ok = result
+            if ok:
+                continue
+            # Identify shape name from nvSpPr/cNvPr
+            cNvPr = sp.find(f'{{{P}}}nvSpPr/{{{P}}}cNvPr')
+            shape_name = cNvPr.get('name') if cNvPr is not None else 'shape'
+            offenders.append((shape_name, line_hex, fill_hex, ratio))
+
+        if not offenders:
+            return
+        sample = "; ".join(
+            f"'{n}' (line #{l} on fill #{f}, ratio {r:.2f}:1)" for n, l, f, r in offenders[:3]
+        )
+        self.fact_sheet.confirmed_findings.append(Finding(
+            criterion_id="1.4.11",
+            criterion_name="Non-text Contrast",
+            wcag_level="AA",
+            issue=(
+                f"{len(offenders)} shape(s) on slide {slide_num} have outline-on-fill contrast below "
+                f"{MIN_NON_TEXT_CONTRAST}:1."
+            ),
+            evidence=f"Affected shapes: {sample}",
+            severity=Severity.SERIOUS,
+            why_it_matters=(
+                "UI components and graphical objects whose boundaries depend on contrast (borders, outlines) "
+                "must be distinguishable. Insufficient contrast hides shape edges from low-vision users."
+            ),
+            remediation_steps=[
+                "Increase the contrast between shape outline and fill to at least 3:1.",
+                "Either darken the outline or lighten the fill (or vice versa).",
+                "If the outline is decorative only, consider removing it entirely so the shape relies on its fill.",
+            ],
+            confidence_tier=ConfidenceTier.CONFIRMED,
+            confidence_label=CONFIDENCE_LABEL[EvidenceSource.XML_DIRECT],
+            confidence_rationale="Outline and fill colors are read directly from the slide XML as explicit srgbClr values.",
+            evidence_source=EvidenceSource.XML_DIRECT,
+            location=loc,
+            remediation_id=f"pptx_non_text_contrast_{slide_num}",
         ))

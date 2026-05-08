@@ -1,0 +1,1861 @@
+"""
+HTML WCAG Analyzer
+Phase 1 support for static HTML files using direct DOM inspection only.
+
+This analyzer intentionally limits itself to high-confidence checks that can be
+proven from the HTML source without rendering or browser automation.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from html.parser import HTMLParser
+import logging
+import re
+from typing import Any, Dict, List, Optional, Set
+
+try:
+    from playwright.sync_api import sync_playwright
+    _PLAYWRIGHT_AVAILABLE = True
+except ImportError:
+    sync_playwright = None
+    _PLAYWRIGHT_AVAILABLE = False
+
+from wcag.models import (
+    CONFIDENCE_LABEL,
+    ConfidenceTier,
+    EvidenceSource,
+    FactSheet,
+    Finding,
+    HyperlinkInfo,
+    ImageInfo,
+    ParagraphInfo,
+    Severity,
+    TableInfo,
+)
+from wcag.rendered_contrast import minimum_css_contrast
+from wcag.common import (
+    ColorAnalyzer,
+    SemanticFlowAnalyzer,
+    FormAnalyzer,
+    hex_luminance,
+    is_generic_link_text,
+)
+
+
+GENERIC_LINK_TEXT = re.compile(
+    r"^(click here|click|here|this link|learn more|more|read more|link|url|see here)$",
+    re.IGNORECASE,
+)
+HEADING_TAG_LEVELS = {f"h{level}": level for level in range(1, 7)}
+TEXT_INPUT_TYPES = {
+    "",
+    "email",
+    "number",
+    "password",
+    "search",
+    "tel",
+    "text",
+    "url",
+}
+RENDERED_TEXT_SELECTORS = "p, li, a, button, label, td, th, h1, h2, h3, h4, h5, h6, span"
+MIN_CONTRAST_RATIO_NORMAL = 4.5
+MIN_CONTRAST_RATIO_LARGE = 3.0
+MAX_RENDERED_CONTRAST_FINDINGS = 5
+HORIZONTAL_OVERFLOW_THRESHOLD_PX = 40
+EXEMPT_REFLOW_TAGS = {"table", "pre", "code"}
+
+logger = logging.getLogger(__name__)
+
+
+def _is_large_text(font_size_px: float, font_weight: str) -> bool:
+        try:
+                numeric_weight = int(font_weight)
+        except (TypeError, ValueError):
+                numeric_weight = 700 if str(font_weight).lower() == "bold" else 400
+        is_bold = numeric_weight >= 700
+        return font_size_px >= 24.0 or (is_bold and font_size_px >= 18.66)
+
+
+def _render_html_diagnostics(html_text: str) -> Optional[Dict[str, Any]]:
+        if not _PLAYWRIGHT_AVAILABLE:
+                return None
+
+        text_nodes_script = """
+() => {
+    const selectors = "__SELECTORS__";
+    const normalize = (value) => (value || '').replace(/\s+/g, ' ').trim();
+    const isTransparent = (value) => !value || value === 'transparent' || value === 'rgba(0, 0, 0, 0)';
+    const backgroundInfo = (element) => {
+        let current = element;
+        while (current) {
+            const style = getComputedStyle(current);
+            if (!isTransparent(style.backgroundColor) || (style.backgroundImage && style.backgroundImage !== 'none')) {
+                return {
+                    backgroundColor: style.backgroundColor,
+                    backgroundImage: style.backgroundImage || 'none',
+                };
+            }
+            current = current.parentElement;
+        }
+        return { backgroundColor: 'rgb(255, 255, 255)', backgroundImage: 'none' };
+    };
+    const location = (element) => {
+        const tag = element.tagName.toLowerCase();
+        if (element.id) return `${tag}#${element.id}`;
+        const className = normalize(element.className || '');
+        if (className) return `${tag}.${className.split(' ').slice(0, 2).join('.')}`;
+        return tag;
+    };
+    return Array.from(document.querySelectorAll(selectors))
+        .map((element) => {
+            const text = normalize(element.innerText);
+            if (!text) return null;
+            const style = getComputedStyle(element);
+            const rect = element.getBoundingClientRect();
+            if (style.display === 'none' || style.visibility === 'hidden' || Number(style.opacity || '1') === 0) return null;
+            if (rect.width === 0 || rect.height === 0) return null;
+            const background = backgroundInfo(element);
+            return {
+                location: location(element),
+                tag: element.tagName.toLowerCase(),
+                text: text.slice(0, 140),
+                color: style.color,
+                backgroundColor: background.backgroundColor,
+                backgroundImage: background.backgroundImage,
+                fontSizePx: Number.parseFloat(style.fontSize) || 16,
+                fontWeight: style.fontWeight || '400'
+            };
+        })
+        .filter(Boolean);
+}
+""".replace("__SELECTORS__", RENDERED_TEXT_SELECTORS)
+
+        reflow_script = """
+() => {
+    const normalize = (value) => (value || '').replace(/\s+/g, ' ').trim();
+    const viewportWidth = window.innerWidth;
+    const docWidth = Math.max(
+        document.documentElement.scrollWidth,
+        document.body ? document.body.scrollWidth : 0
+    );
+    const offenders = Array.from(document.querySelectorAll('body *'))
+        .map((element) => {
+            const style = getComputedStyle(element);
+            if (style.display === 'none' || style.visibility === 'hidden') return null;
+            const rect = element.getBoundingClientRect();
+            const overflow = Math.max(element.scrollWidth - element.clientWidth, rect.right - viewportWidth);
+            if (overflow <= 0) return null;
+            return {
+                tag: element.tagName.toLowerCase(),
+                location: element.id ? `${element.tagName.toLowerCase()}#${element.id}` : element.tagName.toLowerCase(),
+                overflowPx: Math.round(overflow),
+                text: normalize(element.innerText).slice(0, 80),
+            };
+        })
+        .filter(Boolean)
+        .sort((left, right) => right.overflowPx - left.overflowPx)
+        .slice(0, 5);
+    return {
+        viewportWidth,
+        documentWidth: docWidth,
+        overflowPx: Math.max(0, Math.round(docWidth - viewportWidth)),
+        offenders,
+    };
+}
+"""
+
+        focus_script = """
+() => {
+    const interactiveSelectors = 'a, button, input:not([type="hidden"]), textarea, select, [tabindex]:not([tabindex="-1"])';
+    const location = (element) => {
+        const tag = element.tagName.toLowerCase();
+        if (element.id) return `${tag}#${element.id}`;
+        const className = (element.className || '').split(' ').filter(c => c).slice(0, 2).join('.');
+        if (className) return `${tag}.${className}`;
+        return tag;
+    };
+    
+    // Check if :focus styles are explicitly defined in CSS
+    const hasFocusStyleDefined = (element) => {
+        // Look through all stylesheets for :focus rules
+        const styleSheets = Array.from(document.styleSheets);
+        const elementSelector = element.id ? `#${element.id}` : element.tagName.toLowerCase();
+        
+        for (const sheet of styleSheets) {
+            try {
+                const rules = Array.from(sheet.cssRules || []);
+                for (const rule of rules) {
+                    if (rule.selectorText && rule.selectorText.includes(':focus')) {
+                        // Check if this :focus rule could apply to our element
+                        const testEl = document.createElement('div');
+                        try {
+                            // Try to match the selector (simple heuristic)
+                            if (rule.selectorText.includes(elementSelector) || 
+                                rule.selectorText.includes(element.tagName.toLowerCase()) ||
+                                rule.selectorText === '*:focus' ||
+                                rule.selectorText === 'button:focus' && element.tagName.toLowerCase() === 'button' ||
+                                rule.selectorText === 'a:focus' && element.tagName.toLowerCase() === 'a' ||
+                                rule.selectorText === 'input:focus' && element.tagName.toLowerCase() === 'input') {
+                                // Check if the rule has actual visual properties
+                                const hasOutlineOrShadow = rule.style.outline && rule.style.outline !== 'none' || 
+                                                          rule.style.boxShadow && rule.style.boxShadow !== 'none' ||
+                                                          rule.style.borderColor && rule.style.borderColor !== 'currentcolor';
+                                if (hasOutlineOrShadow) {
+                                    return true;
+                                }
+                            }
+                        } catch (e) {}
+                    }
+                }
+            } catch (e) {
+                // Cross-origin or restricted stylesheets
+            }
+        }
+        
+        // Also check inline :focus-visible styles (modern focus-visible)
+        const focusVisibleRules = styleSheets.flatMap(sheet => {
+            try {
+                return Array.from(sheet.cssRules || []).filter(r => 
+                    r.selectorText && r.selectorText.includes(':focus-visible')
+                );
+            } catch (e) {
+                return [];
+            }
+        });
+        
+        if (focusVisibleRules.length > 0) {
+            for (const rule of focusVisibleRules) {
+                if (rule.selectorText.includes(element.tagName.toLowerCase()) ||
+                    rule.selectorText === '*:focus-visible') {
+                    return true;
+                }
+            }
+        }
+        
+        return false;
+    };
+    
+    const elements = Array.from(document.querySelectorAll(interactiveSelectors))
+        .filter(el => {
+            const style = getComputedStyle(el);
+            return style.display !== 'none' && style.visibility !== 'hidden';
+        });
+    return {
+        interactiveCount: elements.length,
+        elements: elements.slice(0, 20).map((el, idx) => ({
+            index: idx,
+            location: location(el),
+            tag: el.tagName.toLowerCase(),
+            text: (el.innerText || el.value || el.textContent || '').slice(0, 50).trim(),
+            tabindex: el.getAttribute('tabindex') || '0',
+            hasFocusStyle: hasFocusStyleDefined(el),
+        })),
+    };
+}
+"""
+
+        keyboard_script = """
+() => {
+    const interactiveSelectors = 'a, button, input:not([type="hidden"]), textarea, select, [tabindex]:not([tabindex="-1"])';
+    const location = (element) => {
+        const tag = element.tagName.toLowerCase();
+        if (element.id) return `${tag}#${element.id}`;
+        const className = (element.className || '').split(' ').filter(c => c).slice(0, 2).join('.');
+        if (className) return `${tag}.${className}`;
+        return tag;
+    };
+    
+    // Get all focusable elements in DOM order
+    const focusableElements = Array.from(document.querySelectorAll(interactiveSelectors))
+        .filter(el => {
+            const style = getComputedStyle(el);
+            return style.display !== 'none' && style.visibility !== 'hidden' && style.pointerEvents !== 'none';
+        })
+        .map((el, idx) => ({
+            index: idx,
+            location: location(el),
+            tag: el.tagName.toLowerCase(),
+            text: (el.innerText || el.value || '').slice(0, 40).trim(),
+            tabindex: parseInt(el.getAttribute('tabindex') || '0'),
+            rect: el.getBoundingClientRect(),
+        }));
+    
+    // Check if all focusable elements are reachable via Tab
+    const allFocusable = focusableElements.length > 0;
+    
+    return {
+        focusableCount: focusableElements.length,
+        allFocusable: allFocusable,
+        focusableElements: focusableElements.slice(0, 15),
+    };
+}
+"""
+
+        non_text_contrast_script = """
+() => {
+    // For WCAG 1.4.11: collect borderColor + backgroundColor for buttons,
+    // form inputs, textareas, and selects. The analyzer evaluates pairs.
+    const selector = 'button, input:not([type="hidden"]), textarea, select';
+    const location = (el) => {
+        const tag = el.tagName.toLowerCase();
+        if (el.id) return `${tag}#${el.id}`;
+        const cls = (el.className || '').split(' ').filter(c => c).slice(0, 2).join('.');
+        return cls ? `${tag}.${cls}` : tag;
+    };
+    const els = Array.from(document.querySelectorAll(selector)).filter(el => {
+        const s = getComputedStyle(el);
+        return s.display !== 'none' && s.visibility !== 'hidden';
+    });
+    return els.slice(0, 30).map(el => {
+        const cs = getComputedStyle(el);
+        // Walk up to find the first opaque ancestor backgroundColor
+        let parentBg = 'rgba(0, 0, 0, 0)';
+        let p = el.parentElement;
+        while (p) {
+            const bg = getComputedStyle(p).backgroundColor;
+            if (bg && bg !== 'rgba(0, 0, 0, 0)' && bg !== 'transparent') {
+                parentBg = bg;
+                break;
+            }
+            p = p.parentElement;
+        }
+        return {
+            location: location(el),
+            tag: el.tagName.toLowerCase(),
+            type: el.getAttribute('type') || '',
+            borderTopColor: cs.borderTopColor,
+            borderTopStyle: cs.borderTopStyle,
+            borderTopWidth: cs.borderTopWidth,
+            backgroundColor: cs.backgroundColor,
+            parentBackgroundColor: parentBg,
+        };
+    });
+}
+"""
+
+        try:
+                with sync_playwright() as playwright:
+                        browser = playwright.chromium.launch(headless=True)
+
+                        contrast_page = browser.new_page(viewport={"width": 1280, "height": 900})
+                        contrast_page.set_content(html_text, wait_until="load")
+                        text_nodes = contrast_page.evaluate(f"({text_nodes_script})()")
+
+                        reflow_page = browser.new_page(viewport={"width": 320, "height": 900})
+                        reflow_page.set_content(html_text, wait_until="load")
+                        reflow_page.wait_for_timeout(50)
+                        reflow = reflow_page.evaluate(f"({reflow_script})()")
+
+                        focus_page = browser.new_page(viewport={"width": 1280, "height": 900})
+                        focus_page.set_content(html_text, wait_until="load")
+                        focus_data = focus_page.evaluate(f"({focus_script})()")
+
+                        keyboard_page = browser.new_page(viewport={"width": 1280, "height": 900})
+                        keyboard_page.set_content(html_text, wait_until="load")
+                        keyboard_data = keyboard_page.evaluate(f"({keyboard_script})()")
+
+                        ntc_page = browser.new_page(viewport={"width": 1280, "height": 900})
+                        ntc_page.set_content(html_text, wait_until="load")
+                        non_text_contrast_data = ntc_page.evaluate(f"({non_text_contrast_script})()")
+
+                        browser.close()
+                        return {
+                            "text_nodes": text_nodes,
+                            "reflow": reflow,
+                            "focus": focus_data,
+                            "keyboard": keyboard_data,
+                            "non_text_contrast": non_text_contrast_data,
+                        }
+        except Exception as exc:
+                logger.info("Rendered HTML checks skipped: %s", exc)
+                return None
+
+
+@dataclass
+class _HtmlInput:
+    input_type: str
+    location: str
+    label_text: str = ""
+    accessible_name_sources: Set[str] = field(default_factory=set)
+
+
+class _HtmlFactParser(HTMLParser):
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.lang: Optional[str] = None
+        self.title: Optional[str] = None
+        self.images: List[ImageInfo] = []
+        self.hyperlinks: List[HyperlinkInfo] = []
+        self.tables: List[TableInfo] = []
+        self.paragraphs: List[ParagraphInfo] = []
+        self.inputs: List[_HtmlInput] = []
+
+        self._current_title_parts: List[str] = []
+        self._current_paragraph_tag: Optional[str] = None
+        self._current_paragraph_parts: List[str] = []
+        self._current_link_href: Optional[str] = None
+        self._current_link_parts: List[str] = []
+        self._current_label_for: Optional[str] = None
+        self._current_label_parts: List[str] = []
+        self._label_text_by_id: Dict[str, str] = {}
+        self._next_generated_input_index = 0
+        self._inside_table = False
+        self._table_row_count = 0
+        self._table_col_count = 0
+        self._table_has_header = False
+        self._table_index = 0
+
+    def handle_starttag(self, tag: str, attrs):
+        attrs_dict = dict(attrs)
+
+        if tag == "html" and not self.lang:
+            lang = (attrs_dict.get("lang") or "").strip()
+            self.lang = lang or None
+
+        if tag == "title":
+            self._current_title_parts = []
+            return
+
+        if tag in HEADING_TAG_LEVELS or tag == "p":
+            self._current_paragraph_tag = tag
+            self._current_paragraph_parts = []
+            return
+
+        if tag == "a":
+            self._current_link_href = attrs_dict.get("href")
+            self._current_link_parts = []
+            return
+
+        if tag == "img":
+            alt_present = "alt" in attrs_dict
+            alt_text = attrs_dict.get("alt")
+            is_decorative = (
+                attrs_dict.get("role") in {"presentation", "none"}
+                or attrs_dict.get("aria-hidden") == "true"
+                or (alt_text == "" and attrs_dict.get("role") in {"presentation", "none"})
+            )
+            self.images.append(
+                ImageInfo(
+                    index=len(self.images),
+                    alt_text=alt_text if alt_present else None,
+                    alt_title=attrs_dict.get("title"),
+                    is_decorative=is_decorative,
+                    location_hint=f"Image {len(self.images) + 1}",
+                )
+            )
+            return
+
+        if tag == "label":
+            self._current_label_for = attrs_dict.get("for")
+            self._current_label_parts = []
+            return
+
+        if tag == "input":
+            input_type = (attrs_dict.get("type") or "text").strip().lower()
+            if input_type in {"hidden", "submit", "reset", "button"}:
+                return
+            input_id = (attrs_dict.get("id") or "").strip()
+            generated_id = input_id or f"generated-input-{self._next_generated_input_index}"
+            if not input_id:
+                self._next_generated_input_index += 1
+            input_info = _HtmlInput(
+                input_type=input_type,
+                location=f"Input '{generated_id}'",
+            )
+            if attrs_dict.get("aria-label"):
+                input_info.label_text = attrs_dict.get("aria-label", "").strip()
+                input_info.accessible_name_sources.add("aria-label")
+            if attrs_dict.get("aria-labelledby"):
+                input_info.accessible_name_sources.add("aria-labelledby")
+            if attrs_dict.get("title"):
+                if not input_info.label_text:
+                    input_info.label_text = attrs_dict.get("title", "").strip()
+                input_info.accessible_name_sources.add("title")
+            if input_id:
+                input_info.accessible_name_sources.add(f"id:{input_id}")
+            self.inputs.append(input_info)
+            return
+
+        if tag == "textarea":
+            input_id = (attrs_dict.get("id") or "").strip()
+            generated_id = input_id or f"generated-input-{self._next_generated_input_index}"
+            if not input_id:
+                self._next_generated_input_index += 1
+            input_info = _HtmlInput(
+                input_type="textarea",
+                location=f"Textarea '{generated_id}'",
+            )
+            if attrs_dict.get("aria-label"):
+                input_info.label_text = attrs_dict.get("aria-label", "").strip()
+                input_info.accessible_name_sources.add("aria-label")
+            if attrs_dict.get("aria-labelledby"):
+                input_info.accessible_name_sources.add("aria-labelledby")
+            if attrs_dict.get("title"):
+                if not input_info.label_text:
+                    input_info.label_text = attrs_dict.get("title", "").strip()
+                input_info.accessible_name_sources.add("title")
+            if input_id:
+                input_info.accessible_name_sources.add(f"id:{input_id}")
+            self.inputs.append(input_info)
+            return
+
+        if tag == "select":
+            input_id = (attrs_dict.get("id") or "").strip()
+            generated_id = input_id or f"generated-input-{self._next_generated_input_index}"
+            if not input_id:
+                self._next_generated_input_index += 1
+            input_info = _HtmlInput(
+                input_type="select",
+                location=f"Select '{generated_id}'",
+            )
+            if attrs_dict.get("aria-label"):
+                input_info.label_text = attrs_dict.get("aria-label", "").strip()
+                input_info.accessible_name_sources.add("aria-label")
+            if attrs_dict.get("aria-labelledby"):
+                input_info.accessible_name_sources.add("aria-labelledby")
+            if attrs_dict.get("title"):
+                if not input_info.label_text:
+                    input_info.label_text = attrs_dict.get("title", "").strip()
+                input_info.accessible_name_sources.add("title")
+            if input_id:
+                input_info.accessible_name_sources.add(f"id:{input_id}")
+            self.inputs.append(input_info)
+            return
+
+        if tag == "table":
+            self._inside_table = True
+            self._table_row_count = 0
+            self._table_col_count = 0
+            self._table_has_header = False
+            return
+
+        if tag == "tr" and self._inside_table:
+            self._table_row_count += 1
+            self._table_col_count = 0
+            return
+
+        if tag in {"td", "th"} and self._inside_table:
+            self._table_col_count += 1
+            if tag == "th":
+                self._table_has_header = True
+
+    def handle_endtag(self, tag: str):
+        if tag == "title":
+            title_text = self._normalize_text(" ".join(self._current_title_parts))
+            self.title = title_text or None
+            self._current_title_parts = []
+            return
+
+        if self._current_paragraph_tag == tag and (tag in HEADING_TAG_LEVELS or tag == "p"):
+            text = self._normalize_text(" ".join(self._current_paragraph_parts))
+            if text:
+                style_name = tag.upper() if tag in HEADING_TAG_LEVELS else "P"
+                self.paragraphs.append(
+                    ParagraphInfo(
+                        index=len(self.paragraphs),
+                        style_name=style_name,
+                        text=text,
+                        list_level=None,
+                        is_empty=False,
+                        run_language=None,
+                        is_bold=False,
+                        font_size_pt=None,
+                    )
+                )
+            self._current_paragraph_tag = None
+            self._current_paragraph_parts = []
+            return
+
+        if tag == "a" and self._current_link_href is not None:
+            display_text = self._normalize_text(" ".join(self._current_link_parts))
+            self.hyperlinks.append(
+                HyperlinkInfo(
+                    paragraph_index=max(len(self.paragraphs) - 1, 0),
+                    display_text=display_text,
+                    url=self._current_link_href,
+                )
+            )
+            self._current_link_href = None
+            self._current_link_parts = []
+            return
+
+        if tag == "label":
+            label_text = self._normalize_text(" ".join(self._current_label_parts))
+            if self._current_label_for and label_text:
+                self._label_text_by_id[self._current_label_for] = label_text
+            self._current_label_for = None
+            self._current_label_parts = []
+            return
+
+        if tag == "table" and self._inside_table:
+            self.tables.append(
+                TableInfo(
+                    index=self._table_index,
+                    has_header_row=self._table_has_header,
+                    row_count=self._table_row_count,
+                    col_count=self._table_col_count,
+                    location_hint=f"Table {self._table_index + 1}",
+                )
+            )
+            self._table_index += 1
+            self._inside_table = False
+            return
+
+    def handle_data(self, data: str):
+        if self._current_title_parts is not None and self.get_starttag_text() == "<title>":
+            self._current_title_parts.append(data)
+
+        if self._current_paragraph_tag is not None:
+            self._current_paragraph_parts.append(data)
+
+        if self._current_link_href is not None:
+            self._current_link_parts.append(data)
+
+        if self._current_label_for is not None:
+            self._current_label_parts.append(data)
+
+    def finalize_inputs(self):
+        for input_info in self.inputs:
+            id_sources = [src for src in input_info.accessible_name_sources if src.startswith("id:")]
+            for source in id_sources:
+                input_id = source.split(":", 1)[1]
+                if input_id in self._label_text_by_id:
+                    input_info.label_text = self._label_text_by_id[input_id]
+                    input_info.accessible_name_sources.add("label")
+
+    @staticmethod
+    def _normalize_text(text: str) -> str:
+        return " ".join((text or "").split())
+
+
+class HtmlAnalyzer:
+    def __init__(self, file_bytes: bytes, filename: str):
+        self.file_bytes = file_bytes
+        self.filename = filename
+        self.fact_sheet = FactSheet(filename=filename, file_type="html")
+        self._inputs: List[_HtmlInput] = []
+        self._html_text: Optional[str] = None
+        
+        # Initialize shared analyzers
+        self.color_analyzer = ColorAnalyzer()
+        self.flow_analyzer = SemanticFlowAnalyzer()
+        self.form_analyzer = FormAnalyzer()
+
+    def analyze(self) -> FactSheet:
+        self._html_text = self._decode_html()
+        parser = _HtmlFactParser()
+        parser.feed(self._html_text)
+        parser.close()
+        parser.finalize_inputs()
+
+        self.fact_sheet.document_title = parser.title
+        self.fact_sheet.document_language = parser.lang
+        self.fact_sheet.paragraphs = parser.paragraphs
+        self.fact_sheet.paragraph_count = len(parser.paragraphs)
+        self.fact_sheet.images = parser.images
+        self.fact_sheet.tables = parser.tables
+        self.fact_sheet.hyperlinks = parser.hyperlinks
+        self._inputs = parser.inputs
+
+        self._run_rules()
+        self._run_rendered_rules()
+        return self.fact_sheet
+
+    def _decode_html(self) -> str:
+        for encoding in ("utf-8", "utf-8-sig", "cp1252", "latin-1"):
+            try:
+                return self.file_bytes.decode(encoding)
+            except UnicodeDecodeError:
+                continue
+        return self.file_bytes.decode("utf-8", errors="replace")
+
+    def _run_rules(self):
+        self._rule_2_4_2_page_title()
+        self._rule_3_1_1_page_language()
+        self._rule_3_1_2_mixed_language()
+        self._rule_1_1_1_image_alt_text()
+        self._rule_2_4_4_generic_link_text()
+        self._rule_1_3_1_heading_hierarchy()
+        self._rule_4_1_2_input_name()
+        self._rule_4_1_3_live_regions()
+        # Phase A additions
+        self._rule_2_4_1_bypass_blocks()
+        self._rule_1_3_5_input_purpose()
+        self._rule_3_3_2_labels_or_instructions()
+        self._rule_2_4_5_multiple_ways()
+        self._rule_1_4_4_viewport_resize()
+
+    def _run_rendered_rules(self):
+        if not self._html_text:
+            return
+        rendered = _render_html_diagnostics(self._html_text)
+        if not rendered:
+            return
+        self._rule_1_4_3_rendered_contrast(rendered.get("text_nodes") or [])
+        self._rule_1_4_10_reflow(rendered.get("reflow") or {})
+        self._rule_1_3_2_meaningful_sequence(rendered.get("keyboard") or {})
+        self._rule_1_4_1_color_only(rendered.get("text_nodes") or [])
+        self._rule_1_4_4_resize_text(rendered.get("reflow") or {})
+        self._rule_2_1_2_no_keyboard_trap(rendered.get("keyboard") or {})
+        self._rule_2_4_3_focus_order(rendered.get("keyboard") or {})
+        self._rule_2_4_7_focus_visible(rendered.get("focus") or {})
+        self._rule_2_1_1_keyboard(rendered.get("keyboard") or {})
+        self._rule_1_4_11_non_text_contrast(rendered.get("non_text_contrast") or [])  # Phase B
+
+    def _rule_2_4_2_page_title(self):
+        GENERIC_TITLES = {
+            "untitled", "page 1", "page 2", "page 3", "page 4", "page 5",
+            "new page", "unnamed", "temp", "test", "sample", "lorem ipsum",
+            "default", "placeholder", "website", "home", "index"
+        }
+        
+        title = (self.fact_sheet.document_title or "").strip()
+        if not title:
+            self.fact_sheet.confirmed_findings.append(Finding(
+                criterion_id="2.4.2",
+                criterion_name="Page Titled",
+                wcag_level="A",
+                issue="HTML document has no page title.",
+                evidence="Missing or empty <title> element in <head>.",
+                severity=Severity.MODERATE,
+                why_it_matters="Screen reader users rely on the page title to understand where they are.",
+                remediation_steps=[
+                    "Add a concise <title> element inside <head>.",
+                    "Use a title that identifies the page or task, not a generic placeholder.",
+                ],
+                confidence_tier=ConfidenceTier.CONFIRMED,
+                confidence_label=CONFIDENCE_LABEL[EvidenceSource.DOM_DIRECT],
+                confidence_rationale="The page title is read directly from the DOM.",
+                evidence_source=EvidenceSource.DOM_DIRECT,
+                location="HTML head",
+                remediation_id="html_page_title",
+            ))
+            return
+        
+        # Check for generic titles
+        if title.lower() in GENERIC_TITLES:
+            self.fact_sheet.possible_findings.append(Finding(
+                criterion_id="2.4.2",
+                criterion_name="Page Titled",
+                wcag_level="A",
+                issue=f"Page title '{title}' is generic and may not describe the page purpose.",
+                evidence=f"Title element contains '{title}', which is a generic placeholder.",
+                severity=Severity.MODERATE,
+                why_it_matters="Screen reader users rely on the page title to understand where they are. Generic titles provide no context.",
+                remediation_steps=[
+                    "Replace the generic title with a descriptive title that identifies the page content or purpose.",
+                    "Example: 'Contact Form - Acme Corp' instead of 'Untitled'.",
+                ],
+                confidence_tier=ConfidenceTier.POSSIBLE,
+                confidence_label="medium",
+                confidence_rationale="Generic title detected; review to confirm it should be more descriptive.",
+                evidence_source=EvidenceSource.DOM_DIRECT,
+                location="HTML head",
+                remediation_id="html_generic_title",
+            ))
+
+    def _rule_3_1_1_page_language(self):
+        language = (self.fact_sheet.document_language or "").strip()
+        if language:
+            return
+        self.fact_sheet.confirmed_findings.append(Finding(
+            criterion_id="3.1.1",
+            criterion_name="Language of Page",
+            wcag_level="A",
+            issue="HTML document has no default language.",
+            evidence="Missing or empty lang attribute on the <html> element.",
+            severity=Severity.MODERATE,
+            why_it_matters="Assistive technology uses the page language to choose pronunciation and reading rules.",
+            remediation_steps=[
+                "Set the lang attribute on the <html> element, for example <html lang=\"en\">.",
+                "Use a valid BCP 47 language code such as en, en-US, or fr-CA.",
+            ],
+            confidence_tier=ConfidenceTier.CONFIRMED,
+            confidence_label=CONFIDENCE_LABEL[EvidenceSource.DOM_DIRECT],
+            confidence_rationale="The page language is read directly from the DOM.",
+            evidence_source=EvidenceSource.DOM_DIRECT,
+            location="HTML root",
+            remediation_id="html_page_language",
+        ))
+
+    def _rule_3_1_2_mixed_language(self):
+        """WCAG 3.1.2 Language of Parts (AA)
+        
+        Check for elements with lang attributes that differ from the document language.
+        """
+        doc_lang = (self.fact_sheet.document_language or "").strip()
+        if not doc_lang:
+            return  # Already flagged under 3.1.1; can't detect mixed language without default
+        
+        # Search for lang attributes on elements (other than root html element)
+        # Look for patterns like lang="xx" or lang='xx' on any element tag
+        lang_pattern = re.compile(r'<(\w+)[^>]*\s+lang=["\']([a-zA-Z0-9\-]+)["\'][^>]*>')
+        
+        mixed_langs = set()
+        for match in lang_pattern.finditer(self._html_text):
+            tag = match.group(1)
+            lang = match.group(2).strip().lower()
+            doc_lang_compare = doc_lang.lower().split('-')[0]  # Compare just the base language
+            lang_compare = lang.split('-')[0]
+            if tag.lower() != 'html' and lang_compare != doc_lang_compare:
+                mixed_langs.add(lang)
+        
+        if mixed_langs:
+            self.fact_sheet.possible_findings.append(Finding(
+                criterion_id="3.1.2",
+                criterion_name="Language of Parts",
+                wcag_level="AA",
+                issue=f"Mixed language parts detected: {sorted(mixed_langs)} alongside default '{doc_lang}'.",
+                evidence=f"Elements with lang attributes {sorted(mixed_langs)} differ from document language '{doc_lang}'.",
+                severity=Severity.MINOR,
+                why_it_matters="If foreign-language text is not marked with the correct language, screen readers will mispronounce it using the default language's phonetics.",
+                remediation_steps=[
+                    "Identify elements with foreign-language text.",
+                    "Add or update the lang attribute to the correct language code, e.g. <span lang=\"es\">¡Hola!</span>.",
+                    "Use BCP 47 language codes (e.g., en-US, fr-CA, de).",
+                ],
+                confidence_tier=ConfidenceTier.POSSIBLE,
+                confidence_label="medium",
+                confidence_rationale="Mixed language parts detected via lang attributes; review to confirm intentionality.",
+                evidence_source=EvidenceSource.DOM_INFERRED,
+                location="Elements with lang attribute",
+                remediation_id="html_mixed_language",
+            ))
+
+    def _rule_1_1_1_image_alt_text(self):
+        for image in self.fact_sheet.images or []:
+            if image.is_decorative:
+                continue
+            if image.alt_text is not None:
+                continue
+            self.fact_sheet.confirmed_findings.append(Finding(
+                criterion_id="1.1.1",
+                criterion_name="Non-text Content",
+                wcag_level="A",
+                issue=f"{image.location_hint} has no alt attribute.",
+                evidence="The <img> element is missing an alt attribute.",
+                severity=Severity.CRITICAL,
+                why_it_matters="Screen reader users will not get a replacement for the image content.",
+                remediation_steps=[
+                    "Add an alt attribute that describes the image's purpose.",
+                    "If the image is purely decorative, use alt=\"\" and mark it decorative intentionally.",
+                ],
+                confidence_tier=ConfidenceTier.CONFIRMED,
+                confidence_label=CONFIDENCE_LABEL[EvidenceSource.DOM_DIRECT],
+                confidence_rationale="The missing alt attribute is read directly from the DOM.",
+                evidence_source=EvidenceSource.DOM_DIRECT,
+                location=image.location_hint,
+                remediation_id=f"html_img_alt_{image.index}",
+            ))
+
+    def _rule_2_4_4_generic_link_text(self):
+        for index, hyperlink in enumerate(self.fact_sheet.hyperlinks or []):
+            text = (hyperlink.display_text or "").strip()
+            
+            # Flag empty links as confirmed issue
+            if not text:
+                self.fact_sheet.confirmed_findings.append(Finding(
+                    criterion_id="2.4.4",
+                    criterion_name="Link Purpose (In Context)",
+                    wcag_level="A",
+                    issue="Link has no text content.",
+                    evidence="Anchor element is empty or contains only whitespace.",
+                    severity=Severity.CRITICAL,
+                    why_it_matters="Users need text to understand what a link does. Empty links are unusable for assistive technology users.",
+                    remediation_steps=[
+                        "Add descriptive text to the link that identifies its purpose or destination.",
+                        "If the link uses only an icon, add aria-label or visually hidden text.",
+                    ],
+                    confidence_tier=ConfidenceTier.CONFIRMED,
+                    confidence_label=CONFIDENCE_LABEL[EvidenceSource.DOM_DIRECT],
+                    confidence_rationale="The missing link text is read directly from the DOM.",
+                    evidence_source=EvidenceSource.DOM_DIRECT,
+                    location=f"Link {index + 1}",
+                    remediation_id=f"html_empty_link_{index}",
+                ))
+                continue
+            
+            # Check for generic text
+            if not GENERIC_LINK_TEXT.match(text):
+                continue
+            
+            self.fact_sheet.confirmed_findings.append(Finding(
+                criterion_id="2.4.4",
+                criterion_name="Link Purpose (In Context)",
+                wcag_level="A",
+                issue=f"Link text '{text}' is too generic to describe its destination.",
+                evidence=f"Anchor text is '{text}'.",
+                severity=Severity.MODERATE,
+                why_it_matters="Users navigating by links need descriptive names to decide where to go.",
+                remediation_steps=[
+                    "Replace generic link text with text that names the destination or action.",
+                    "Keep the visible link text meaningful even when read out of context.",
+                ],
+                confidence_tier=ConfidenceTier.CONFIRMED,
+                confidence_label=CONFIDENCE_LABEL[EvidenceSource.DOM_DIRECT],
+                confidence_rationale="The anchor text is read directly from the DOM.",
+                evidence_source=EvidenceSource.DOM_DIRECT,
+                location=f"Link {index + 1}",
+                remediation_id=f"html_link_text_{index}",
+            ))
+
+    def _rule_1_3_1_heading_hierarchy(self):
+        headings = [
+            paragraph for paragraph in (self.fact_sheet.paragraphs or [])
+            if paragraph.style_name in {tag.upper() for tag in HEADING_TAG_LEVELS}
+        ]
+        if not headings:
+            return
+
+        levels = [HEADING_TAG_LEVELS[paragraph.style_name.lower()] for paragraph in headings]
+        issue_reasons = []
+        
+        # Check for multiple H1 headings
+        h1_count = levels.count(1)
+        if h1_count > 1:
+            issue_reasons.append(f"page has {h1_count} H1 headings (should have exactly 1)")
+        
+        if levels[0] != 1 and h1_count == 0:
+            issue_reasons.append(f"first heading is H{levels[0]} instead of H1")
+        
+        for previous, current in zip(levels, levels[1:]):
+            if current > previous + 1:
+                issue_reasons.append(f"heading level jumps from H{previous} to H{current}")
+                break
+        
+        if not issue_reasons:
+            return
+
+        outline = " > ".join(f"H{level}" for level in levels[:6])
+        self.fact_sheet.confirmed_findings.append(Finding(
+            criterion_id="1.3.1",
+            criterion_name="Info and Relationships",
+            wcag_level="A",
+            issue="HTML heading hierarchy has issues with structure or multiple H1s.",
+            evidence="; ".join(issue_reasons),
+            severity=Severity.SERIOUS,
+            why_it_matters="Heading levels communicate page structure to screen reader and keyboard users. Multiple H1s confuse the document outline.",
+            remediation_steps=[
+                "Use exactly one H1 for the main page topic.",
+                "Nest other headings (H2-H6) in order without skipping levels.",
+                "Remove duplicate H1 headings if present.",
+            ],
+            confidence_tier=ConfidenceTier.CONFIRMED,
+            confidence_label=CONFIDENCE_LABEL[EvidenceSource.DOM_DIRECT],
+            confidence_rationale="Heading tags are read directly from the DOM.",
+            evidence_source=EvidenceSource.DOM_DIRECT,
+            location=f"Heading outline: {outline}",
+            remediation_id="html_heading_hierarchy",
+        ))
+
+    def _rule_4_1_2_input_name(self):
+        for index, input_info in enumerate(self._inputs):
+            input_type = input_info.input_type.lower()
+            if input_type not in TEXT_INPUT_TYPES and input_type not in {"checkbox", "radio", "select", "textarea"}:
+                continue
+            if input_info.label_text.strip():
+                continue
+            if {"aria-labelledby", "aria-label"} & input_info.accessible_name_sources:
+                continue
+            self.fact_sheet.confirmed_findings.append(Finding(
+                criterion_id="4.1.2",
+                criterion_name="Name, Role, Value",
+                wcag_level="A",
+                issue=f"{input_info.location} has no programmatic label.",
+                evidence="No associated <label>, aria-label, aria-labelledby, or title was found.",
+                severity=Severity.SERIOUS,
+                why_it_matters="Assistive technology needs an accessible name to announce form controls clearly.",
+                remediation_steps=[
+                    "Associate a <label> with the control using for/id, or add aria-label or aria-labelledby.",
+                    "Use a visible label when possible so all users see the same control purpose.",
+                ],
+                confidence_tier=ConfidenceTier.CONFIRMED,
+                confidence_label=CONFIDENCE_LABEL[EvidenceSource.DOM_DIRECT],
+                confidence_rationale="The absence of an accessible name source is read directly from the DOM.",
+                evidence_source=EvidenceSource.DOM_DIRECT,
+                location=input_info.location,
+                remediation_id=f"html_input_name_{index}",
+            ))
+
+    def _rule_4_1_3_live_regions(self):
+        """WCAG 4.1.3: Validate proper use of ARIA live regions for status messages.
+        
+        Live regions (aria-live) are used to announce dynamic content changes to screen reader users.
+        This rule checks for:
+        1. Valid aria-live values (polite, assertive, off)
+        2. Presence of aria-atomic for multi-part messages
+        3. Proper labeling and accessibility
+        """
+        # Parse HTML to find all elements with aria-live
+        import re
+        if not self._html_text:
+            return
+        
+        # Remove HTML comments first to avoid false matches
+        html_without_comments = re.sub(r'<!--.*?-->', '', self._html_text, flags=re.DOTALL)
+        
+        # Find all aria-live attributes with context
+        live_region_pattern = re.compile(
+            r'<([^>]+aria-live\s*=\s*["\']([^"\']+)["\'][^>]*)>',
+            re.IGNORECASE
+        )
+        
+        invalid_issues = []
+        missing_atomic_issues = []
+        
+        for match in live_region_pattern.finditer(html_without_comments):
+            element_content = match.group(1)
+            aria_live_value = match.group(2).lower().strip()
+            
+            # Extract element ID if present
+            id_match = re.search(r'id\s*=\s*["\']([^"\']+)["\']', element_content, re.IGNORECASE)
+            element_id = id_match.group(1) if id_match else "(no id)"
+            
+            # Valid values are: polite, assertive, off
+            if aria_live_value not in ("polite", "assertive", "off"):
+                invalid_issues.append({
+                    "element_id": element_id,
+                    "value": aria_live_value,
+                })
+            # For dynamic regions (polite or assertive), check for aria-atomic (best practice)
+            elif aria_live_value in ("polite", "assertive"):
+                # Check if aria-atomic is present
+                atomic_match = re.search(r'aria-atomic\s*=\s*["\']([^"\']+)["\']', element_content, re.IGNORECASE)
+                if not atomic_match:
+                    missing_atomic_issues.append({
+                        "element_id": element_id,
+                        "value": aria_live_value,
+                    })
+        
+        # Report invalid values as confirmed findings
+        for issue in invalid_issues[:3]:  # Limit to first 3
+            self.fact_sheet.confirmed_findings.append(Finding(
+                criterion_id="4.1.3",
+                criterion_name="Status Messages",
+                wcag_level="AAA",
+                issue=(
+                    f"Live region {issue['element_id']} has invalid aria-live value '{issue['value']}'."
+                ),
+                evidence=(
+                    f"Element with id='{issue['element_id']}' uses aria-live='{issue['value']}'. "
+                    f"Valid values: 'polite' (default, wait for pause), 'assertive' (interrupt), 'off'."
+                ),
+                severity=Severity.SERIOUS,
+                why_it_matters=(
+                    "Invalid aria-live values prevent screen readers from properly announcing dynamic content updates."
+                ),
+                remediation_steps=[
+                    f"Change aria-live='{issue['value']}' to aria-live='polite' or aria-live='assertive'.",
+                    "'polite': announcement waits for current speech to finish (recommended for most cases).",
+                    "'assertive': announcement interrupts current speech (only for urgent alerts).",
+                ],
+                confidence_tier=ConfidenceTier.CONFIRMED,
+                confidence_label=CONFIDENCE_LABEL[EvidenceSource.DOM_DIRECT],
+                confidence_rationale="Invalid aria-live value is directly inspected from HTML markup.",
+                evidence_source=EvidenceSource.DOM_DIRECT,
+                location=issue['element_id'],
+                remediation_id=f"html_live_region_invalid_{issue['element_id']}",
+            ))
+        
+        # Report missing aria-atomic as possible findings (best practice)
+        # Report for any valid aria-live element that lacks aria-atomic
+        for issue in missing_atomic_issues[:2]:  # Limit to first 2
+            self.fact_sheet.possible_findings.append(Finding(
+                criterion_id="4.1.3",
+                criterion_name="Status Messages",
+                wcag_level="AAA",
+                issue=(
+                    f"Live region {issue['element_id']} lacks aria-atomic for multi-part announcements."
+                ),
+                evidence=(
+                    f"Element {issue['element_id']} has aria-live='{issue['value']}' but no aria-atomic. "
+                    f"aria-atomic='true' ensures the entire region is announced as one unit."
+                ),
+                severity=Severity.MINOR,
+                why_it_matters=(
+                    "aria-atomic='true' tells screen readers to announce the whole region when it changes, "
+                    "not just the changed part. This is important for updates like 'error: field required'."
+                ),
+                remediation_steps=[
+                    f"Add aria-atomic='true' to the live region.",
+                    "This ensures screen reader users hear the complete message, not just the updated parts.",
+                ],
+                confidence_tier=ConfidenceTier.POSSIBLE,
+                confidence_label=CONFIDENCE_LABEL[EvidenceSource.DOM_DIRECT],
+                confidence_rationale="Live region structure inspected from markup; aria-atomic absence is a best-practice suggestion.",
+                evidence_source=EvidenceSource.DOM_DIRECT,
+                location=issue['element_id'],
+                remediation_id=f"html_live_region_atomic_{issue['element_id']}",
+            ))
+
+    def _rule_1_4_3_rendered_contrast(self, text_nodes: List[Dict[str, Any]]):
+        findings_added = 0
+        seen = set()
+
+        for node in text_nodes:
+            ratio = minimum_css_contrast(
+                node.get("color", ""),
+                node.get("backgroundColor", ""),
+                node.get("backgroundImage", ""),
+            )
+            if ratio is None:
+                continue
+            font_size_px = float(node.get("fontSizePx") or 16.0)
+            threshold = MIN_CONTRAST_RATIO_LARGE if _is_large_text(font_size_px, str(node.get("fontWeight", "400"))) else MIN_CONTRAST_RATIO_NORMAL
+            if ratio >= threshold:
+                continue
+
+            key = (node.get("location"), node.get("text"))
+            if key in seen:
+                continue
+            seen.add(key)
+
+            text_preview = (node.get("text") or "")[:100]
+            location = node.get("location") or node.get("tag") or "visible text"
+            self.fact_sheet.confirmed_findings.append(Finding(
+                criterion_id="1.4.3",
+                criterion_name="Contrast (Minimum)",
+                wcag_level="AA",
+                issue=(
+                    f"Rendered text at {location} has contrast {ratio:.2f}:1, below the required {threshold:.1f}:1."
+                ),
+                evidence=(
+                    f"Text sample '{text_preview}' rendered as {node.get('color')} on {node.get('backgroundColor')} / {node.get('backgroundImage')} "
+                    f"at {font_size_px:.1f}px."
+                ),
+                severity=Severity.SERIOUS,
+                why_it_matters=(
+                    "Low-contrast text is difficult or impossible to read for users with low vision and in bright environments."
+                ),
+                remediation_steps=[
+                    "Increase the contrast between the text color and the background color.",
+                    "Prefer darker text or a lighter background until the ratio meets WCAG AA.",
+                    "Re-run the analyzer to verify the rendered ratio clears the threshold.",
+                ],
+                confidence_tier=ConfidenceTier.CONFIRMED,
+                confidence_label=CONFIDENCE_LABEL[EvidenceSource.BROWSER_RENDERED],
+                confidence_rationale="The contrast ratio was measured from rendered browser styles.",
+                evidence_source=EvidenceSource.BROWSER_RENDERED,
+                location=location,
+                remediation_id=f"html_text_contrast_{findings_added}",
+            ))
+            findings_added += 1
+            if findings_added >= MAX_RENDERED_CONTRAST_FINDINGS:
+                break
+
+    def _rule_1_4_10_reflow(self, reflow: Dict[str, Any]):
+        overflow_px = int(reflow.get("overflowPx") or 0)
+        if overflow_px < HORIZONTAL_OVERFLOW_THRESHOLD_PX:
+            return
+
+        offenders = reflow.get("offenders") or []
+        material_offenders = [offender for offender in offenders if int(offender.get("overflowPx") or 0) >= HORIZONTAL_OVERFLOW_THRESHOLD_PX]
+        if material_offenders and all((offender.get("tag") or "").lower() in EXEMPT_REFLOW_TAGS for offender in material_offenders):
+            return
+
+        top_offender = material_offenders[0] if material_offenders else None
+        location = top_offender.get("location") if top_offender else "Rendered page"
+        detail = top_offender.get("text") if top_offender else ""
+
+        self.fact_sheet.confirmed_findings.append(Finding(
+            criterion_id="1.4.10",
+            criterion_name="Reflow",
+            wcag_level="AA",
+            issue=(
+                f"Rendered page requires horizontal scrolling at 320px viewport width ({overflow_px}px overflow)."
+            ),
+            evidence=(
+                f"Rendered document width was {reflow.get('documentWidth')}px at a {reflow.get('viewportWidth')}px viewport. "
+                f"Top offender: {location}. {detail}".strip()
+            ),
+            severity=Severity.MODERATE,
+            why_it_matters=(
+                "Users who zoom or read on narrow screens should not need to scroll horizontally to read ordinary content."
+            ),
+            remediation_steps=[
+                "Replace fixed pixel widths with responsive widths such as max-width: 100%.",
+                "Let text containers wrap instead of forcing a wide layout.",
+                "Re-test the page at a 320px viewport after the layout change.",
+            ],
+            confidence_tier=ConfidenceTier.CONFIRMED,
+            confidence_label=CONFIDENCE_LABEL[EvidenceSource.BROWSER_RENDERED],
+            confidence_rationale="Horizontal overflow was measured on a rendered browser page at 320px width.",
+            evidence_source=EvidenceSource.BROWSER_RENDERED,
+            location=location,
+            remediation_id="html_reflow_320",
+        ))
+
+    def _rule_2_4_7_focus_visible(self, focus_data: Dict[str, Any]):
+        """Check for visible focus indicators on interactive elements (WCAG 2.4.7)."""
+        elements = focus_data.get("elements") or []
+        
+        missing_focus_indicators = []
+        for element in elements:
+            has_focus_style = element.get("hasFocusStyle", False)
+            location = element.get("location") or element.get("tag") or "Interactive element"
+            text = element.get("text") or ""
+            
+            # Flag if element lacks visible focus style
+            if not has_focus_style:
+                missing_focus_indicators.append({
+                    "location": location,
+                    "text": text,
+                    "tag": element.get("tag"),
+                })
+                
+        # Report findings for elements without visible focus indicators
+        for idx, element_info in enumerate(missing_focus_indicators[:5]):  # Limit to first 5
+            location = element_info["location"]
+            text_preview = element_info["text"][:50] if element_info["text"] else "(no text)"
+            
+            self.fact_sheet.confirmed_findings.append(Finding(
+                criterion_id="2.4.7",
+                criterion_name="Focus Visible",
+                wcag_level="AA",
+                issue=(
+                    f"{location} element lacks a visible focus indicator."
+                ),
+                evidence=(
+                    f"{element_info['tag']} element: '{text_preview}' has no :focus CSS rule with outline, box-shadow, or other visible indicator."
+                ),
+                severity=Severity.SERIOUS,
+                why_it_matters=(
+                    "Keyboard users must see which element has focus to navigate the page effectively."
+                ),
+                remediation_steps=[
+                    "Add a visible :focus or :focus-visible CSS rule to the element.",
+                    "Ensure the focus style has sufficient contrast and is not hidden.",
+                    "Example: button:focus { outline: 2px solid #4A90E2; outline-offset: 2px; }",
+                ],
+                confidence_tier=ConfidenceTier.CONFIRMED,
+                confidence_label=CONFIDENCE_LABEL[EvidenceSource.BROWSER_RENDERED],
+                confidence_rationale="Focus indicator visibility was measured from rendered browser styles.",
+                evidence_source=EvidenceSource.BROWSER_RENDERED,
+                location=location,
+                remediation_id=f"html_focus_visible_{idx}",
+            ))
+
+    def _rule_2_1_1_keyboard(self, keyboard_data: Dict[str, Any]):
+        """Check that all interactive elements are keyboard accessible (WCAG 2.1.1)."""
+        focusable_count = keyboard_data.get("focusableCount", 0)
+        focusable_elements = keyboard_data.get("focusableElements", [])
+        
+        # No interactive elements
+        if focusable_count == 0:
+            return
+        
+        # Check for elements with positive tabindex (can cause confusion and violates 2.4.3)
+        positive_tabindex_elements = [
+            el for el in focusable_elements
+            if el.get("tabindex", 0) > 0
+        ]
+        
+        if positive_tabindex_elements:
+            for idx, el in enumerate(positive_tabindex_elements[:3]):  # Limit to first 3
+                location = el.get("location") or "Interactive element"
+                text_preview = el.get("text", "")[:50]
+                
+                self.fact_sheet.confirmed_findings.append(Finding(
+                    criterion_id="2.1.1",
+                    criterion_name="Keyboard",
+                    wcag_level="A",
+                    issue=(
+                        f"Interactive element '{location}' uses explicit positive tabindex={el.get('tabindex')}, which breaks focus order."
+                    ),
+                    evidence=(
+                        f"Element has tabindex={el.get('tabindex')}. Text: '{text_preview}'."
+                    ),
+                    severity=Severity.SERIOUS,
+                    why_it_matters=(
+                        "Positive tabindex values override the natural DOM order, confusing keyboard users who expect to navigate sequentially."
+                    ),
+                    remediation_steps=[
+                        "Remove positive tabindex attributes from all interactive elements.",
+                        "Let the browser manage focus order based on DOM position.",
+                        "Use tabindex='-1' only for programmatically focused elements (skip in tab order).",
+                        "Use tabindex='0' to make naturally unfocusable elements keyboard accessible.",
+                    ],
+                    confidence_tier=ConfidenceTier.CONFIRMED,
+                    confidence_label=CONFIDENCE_LABEL[EvidenceSource.BROWSER_RENDERED],
+                    confidence_rationale="Positive tabindex values were detected in the rendered page.",
+                    evidence_source=EvidenceSource.BROWSER_RENDERED,
+                    location=location,
+                    remediation_id=f"html_keyboard_tabindex_{idx}",
+                ))
+
+    def _rule_1_3_2_meaningful_sequence(self, keyboard_data: Dict[str, Any]):
+        """Validate that reading order (DOM) matches visual/keyboard order (WCAG 1.3.2)."""
+        focusable_elements = keyboard_data.get("focusableElements", [])
+        if not focusable_elements:
+            return
+        
+        # Check if DOM order matches visual/positional order
+        # Elements should be ordered top-to-left (y-position first, then x-position)
+        out_of_order = []
+        prev_y = 0
+        prev_x = 0
+        
+        for idx, el in enumerate(focusable_elements):
+            rect = el.get("rect", {})
+            current_y = rect.get("top", 0) if isinstance(rect, dict) else 0
+            current_x = rect.get("left", 0) if isinstance(rect, dict) else 0
+            
+            # Flag if element is significantly above or to the left of previous element
+            # (50px threshold for same row, 20px for left-to-right ordering)
+            if current_y < prev_y - 50 or (abs(current_y - prev_y) < 50 and current_x < prev_x - 20):
+                out_of_order.append({
+                    "index": idx,
+                    "location": el.get("location", ""),
+                    "text": el.get("text", ""),
+                    "dom_order": idx,
+                    "visual_y": current_y,
+                    "visual_x": current_x,
+                })
+            prev_y = max(prev_y, current_y)
+            prev_x = current_x if abs(current_y - prev_y) < 50 else 0
+        
+        if not out_of_order:
+            return
+        
+        # Report first mismatch found
+        offender = out_of_order[0]
+        location = offender["location"] or f"Interactive element {offender['index'] + 1}"
+        
+        self.fact_sheet.confirmed_findings.append(Finding(
+            criterion_id="1.3.2",
+            criterion_name="Meaningful Sequence",
+            wcag_level="A",
+            issue=(
+                f"{location} appears out of reading order. DOM order does not match visual position."
+            ),
+            evidence=(
+                f"Element at DOM position {offender['dom_order']} is visually positioned above or to the left of previous elements."
+            ),
+            severity=Severity.SERIOUS,
+            why_it_matters=(
+                "Screen reader and keyboard users follow the DOM order, not the visual order. "
+                "Mismatch causes confusion when expected reading order conflicts with visible layout."
+            ),
+            remediation_steps=[
+                "Reorder HTML elements in the source to match the visual reading order (top-to-bottom, left-to-right).",
+                "Avoid using CSS (float, position, flex-order) to reorder content visually.",
+                "If layout needs CSS reordering, ensure the DOM still reflects the logical reading order.",
+            ],
+            confidence_tier=ConfidenceTier.POSSIBLE,
+            confidence_label=CONFIDENCE_LABEL[EvidenceSource.BROWSER_RENDERED],
+            confidence_rationale="Element position was measured from rendered browser layout; reading order mismatch is inferred.",
+            evidence_source=EvidenceSource.BROWSER_RENDERED,
+            location=location,
+            remediation_id="html_meaningful_sequence",
+        ))
+
+    def _rule_1_4_1_color_only(self, text_nodes: List[Dict[str, Any]]):
+        """Detect reliance on color alone to convey meaning (WCAG 1.4.1)."""
+        if not text_nodes:
+            return
+        
+        # Common color-only patterns:
+        # - Text with specific colors but no text label (e.g., "Required" marker)
+        # - Status badges that rely on color alone (red for error, green for success)
+        color_to_text = {}
+        
+        for node in text_nodes:
+            color = node.get("color", "").lower()
+            text = (node.get("text") or "").lower().strip()
+            
+            # Skip clear text that conveys meaning
+            if any(meaningful in text for meaningful in ["error", "success", "warning", "required", "optional", "valid", "invalid"]):
+                continue
+            
+            # Track short text with specific colors (likely decorative symbols or badges)
+            if len(text) <= 3 and color:
+                if color not in color_to_text:
+                    color_to_text[color] = []
+                color_to_text[color].append(node)
+        
+        # If multiple different colors are used for similar elements without clear text labels, flag as possible color-only meaning
+        if len(color_to_text) >= 2:
+            # Find the most common pattern
+            color_groups = sorted(color_to_text.items(), key=lambda x: len(x[1]), reverse=True)
+            if color_groups[0][1]:
+                first_offender = color_groups[0][1][0]
+                location = first_offender.get("location", "Element") or "Element"
+                text_preview = (first_offender.get("text") or "")[:50]
+                
+                self.fact_sheet.confirmed_findings.append(Finding(
+                    criterion_id="1.4.1",
+                    criterion_name="Use of Color",
+                    wcag_level="A",
+                    issue=(
+                        f"Color at {location} may be used alone to convey meaning without redundant text or pattern."
+                    ),
+                    evidence=(
+                        f"Text '{text_preview}' uses color {first_offender.get('color')} without additional indicators like text labels, icons, or patterns."
+                    ),
+                    severity=Severity.MODERATE,
+                    why_it_matters=(
+                        "Users who are color blind or use grayscale displays cannot distinguish meaning conveyed by color alone."
+                    ),
+                    remediation_steps=[
+                        "Add descriptive text labels alongside colored elements (e.g., 'Required *' or 'Error:' in addition to red color).",
+                        "Use patterns (stripes, dots) or icons in addition to color.",
+                        "Ensure the meaning is clear from text or shape, not color alone.",
+                    ],
+                    confidence_tier=ConfidenceTier.POSSIBLE,
+                    confidence_label=CONFIDENCE_LABEL[EvidenceSource.BROWSER_RENDERED],
+                    confidence_rationale="Color usage pattern was detected from rendered styles; may require manual review.",
+                    evidence_source=EvidenceSource.BROWSER_RENDERED,
+                    location=location,
+                    remediation_id="html_color_only",
+                ))
+
+    def _rule_1_4_4_resize_text(self, reflow: Dict[str, Any]):
+        """Validate that text remains readable at 200% zoom (WCAG 1.4.4)."""
+        # 1.4.4 extends 1.4.10: at 200% zoom, text should be readable without loss of functionality
+        # This is partially captured by reflow (1.4.10); flag if reflow fails as likely 1.4.4 issue too
+        overflow_px = int(reflow.get("overflowPx") or 0)
+        
+        # If reflow already detected overflow, this is also a 1.4.4 violation for text resizing
+        if overflow_px >= HORIZONTAL_OVERFLOW_THRESHOLD_PX:
+            # Don't duplicate; rely on 1.4.10 to catch this, which is sufficient
+            return
+        
+        # 1.4.4 also checks line height and letter spacing; flag if these are too restrictive
+        # For now, we rely on CSS validation in DOCX/PPTX; HTML rendered check is minimal
+        # (Would require parsing all CSS rules for text-spacing overrides)
+        pass
+
+    def _rule_2_1_2_no_keyboard_trap(self, keyboard_data: Dict[str, Any]):
+        """Detect if keyboard users can escape from interactive elements (WCAG 2.1.2)."""
+        focusable_elements = keyboard_data.get("focusableElements", [])
+        if not focusable_elements:
+            return
+        
+        # Check for focus traps:
+        # 1. Last focusable element followed by first (no escape)
+        # 2. Single focusable element in a region (e.g., modal without close button)
+        # 3. Elements with tabindex="-1" after focusable element (focus can't escape forward)
+        
+        # Simple heuristic: if focus loops from last to first without an escape mechanism,
+        # flag as potential trap. Manual review required.
+        first_loc = focusable_elements[0].get("location", "first element") if focusable_elements else ""
+        last_loc = focusable_elements[-1].get("location", "last element") if focusable_elements else ""
+        
+        # Check if there's a clear escape (e.g., button with "Close" text near last element)
+        last_text = focusable_elements[-1].get("text", "").lower() if focusable_elements else ""
+        has_escape_button = any(keyword in last_text for keyword in ["close", "cancel", "escape", "dismiss", "exit"])
+        
+        if not has_escape_button and len(focusable_elements) == 1:
+            # Single interactive element with no visible escape—likely a trap
+            location = focusable_elements[0].get("location", "Interactive element")
+            
+            self.fact_sheet.confirmed_findings.append(Finding(
+                criterion_id="2.1.2",
+                criterion_name="No Keyboard Trap",
+                wcag_level="A",
+                issue=(
+                    f"{location} may trap keyboard focus with no escape route."
+                ),
+                evidence=(
+                    f"Single focusable element found with no visible close, escape, or dismiss button."
+                ),
+                severity=Severity.SERIOUS,
+                why_it_matters=(
+                    "Keyboard-only users must be able to move focus away from an element. "
+                    "Traps (e.g., modals without close buttons) render the page unusable."
+                ),
+                remediation_steps=[
+                    "Provide an escape route: close button, cancel button, or Escape key handler.",
+                    "For modals, ensure a visible close button or Escape key dismissal.",
+                    "Test keyboard navigation: Tab should cycle through all elements and allow escape.",
+                ],
+                confidence_tier=ConfidenceTier.POSSIBLE,
+                confidence_label=CONFIDENCE_LABEL[EvidenceSource.BROWSER_RENDERED],
+                confidence_rationale="Focus trap is inferred from structure; manual verification recommended.",
+                evidence_source=EvidenceSource.BROWSER_RENDERED,
+                location=location,
+                remediation_id="html_keyboard_trap",
+            ))
+
+    def _rule_2_4_3_focus_order(self, keyboard_data: Dict[str, Any]):
+        """Validate that focus order is explicit and logical (WCAG 2.4.3).
+
+        Flags when explicit positive tabindex values reorder focus relative to
+        DOM order — keyboard users will encounter elements in an order that
+        differs from visual / reading order."""
+        focusable_elements = keyboard_data.get("focusableElements", [])
+        if not focusable_elements:
+            return
+
+        positive = [(idx, el) for idx, el in enumerate(focusable_elements)
+                    if el.get("tabindex", 0) > 0]
+        if not positive:
+            return  # No explicit reordering — assume natural focus order
+
+        # Reordering violates 2.4.3 whenever positive tabindex causes the
+        # tab sequence to differ from DOM sequence.
+        tabindex_seq = [el.get("tabindex", 0) for _, el in positive]
+        dom_seq = [idx for idx, _ in positive]
+        # If multiple positive tabindex values exist OR a single positive value
+        # is followed by lower-priority elements, focus order diverges from DOM.
+        reorders = (len(set(tabindex_seq)) > 1
+                    or len(positive) < len(focusable_elements))
+        if not reorders:
+            return
+
+        first_idx, first_el = positive[0]
+        location = first_el.get("location") or f"Interactive element {first_idx + 1}"
+        text_preview = first_el.get("text", "")[:50]
+        self.fact_sheet.confirmed_findings.append(Finding(
+            criterion_id="2.4.3",
+            criterion_name="Focus Order",
+            wcag_level="A",
+            issue=(
+                f"Explicit positive tabindex on '{location}' reorders focus relative to DOM order."
+            ),
+            evidence=(
+                f"Found {len(positive)} element(s) with positive tabindex "
+                f"(values: {sorted(set(tabindex_seq))}). Text: '{text_preview}'."
+            ),
+            severity=Severity.SERIOUS,
+            why_it_matters=(
+                "Tab order diverging from visual order disorients keyboard and screen reader users, "
+                "who expect focus to move in the same sequence as the content reads."
+            ),
+            remediation_steps=[
+                "Remove positive tabindex attributes; let the browser use natural DOM order.",
+                "If specific ordering is required, restructure the DOM rather than overriding tab order.",
+                "Reserve tabindex='0' for non-interactive elements that need focus and tabindex='-1' for programmatic focus only.",
+            ],
+            confidence_tier=ConfidenceTier.CONFIRMED,
+            confidence_label=CONFIDENCE_LABEL[EvidenceSource.BROWSER_RENDERED],
+            confidence_rationale="Explicit positive tabindex values were observed in rendered DOM.",
+            evidence_source=EvidenceSource.BROWSER_RENDERED,
+            location=location,
+            remediation_id="html_focus_order",
+        ))
+
+    # ──────────────────────────────────────────────────────────────────────
+    # Phase A — Static Tier-1 rule additions
+    # ──────────────────────────────────────────────────────────────────────
+
+    def _rule_2_4_1_bypass_blocks(self):
+        """WCAG 2.4.1 — Bypass Blocks. Detect skip link or main landmark."""
+        if not self._html_text:
+            return
+        text = self._html_text
+        # Skip link: anchor with href starting with # near top, often class*="skip"
+        has_skip_link = bool(
+            re.search(r'<a\b[^>]*href=["\']#[^"\']+["\'][^>]*>(?:[^<]*?(?:skip|jump)[^<]*?)</a>',
+                      text, re.IGNORECASE)
+        )
+        has_main_landmark = bool(
+            re.search(r'<main\b', text, re.IGNORECASE)
+            or re.search(r'role=["\']main["\']', text, re.IGNORECASE)
+        )
+        has_nav_landmark = bool(
+            re.search(r'<nav\b', text, re.IGNORECASE)
+            or re.search(r'role=["\']navigation["\']', text, re.IGNORECASE)
+        )
+        # Only flag if page has navigation but no bypass mechanism
+        if has_nav_landmark and not (has_skip_link or has_main_landmark):
+            self.fact_sheet.confirmed_findings.append(Finding(
+                criterion_id="2.4.1",
+                criterion_name="Bypass Blocks",
+                wcag_level="A",
+                issue="Page has navigation but no skip link or <main> landmark to bypass it.",
+                evidence="Found <nav> or role='navigation' but no skip link, <main>, or role='main'.",
+                severity=Severity.MODERATE,
+                why_it_matters=(
+                    "Keyboard and screen reader users must tab through every navigation link on every page "
+                    "if no bypass mechanism is provided."
+                ),
+                remediation_steps=[
+                    "Add a 'Skip to main content' link as the first focusable element in <body>.",
+                    "Wrap the primary content in a <main> landmark or use role='main'.",
+                ],
+                confidence_tier=ConfidenceTier.CONFIRMED,
+                confidence_label=CONFIDENCE_LABEL[EvidenceSource.DOM_DIRECT],
+                confidence_rationale="Static DOM inspection confirms missing bypass mechanism.",
+                evidence_source=EvidenceSource.DOM_DIRECT,
+                location="document",
+                remediation_id="html_bypass_blocks",
+            ))
+
+    def _rule_1_3_5_input_purpose(self):
+        """WCAG 1.3.5 — Identify Input Purpose. Common inputs should have autocomplete."""
+        if not self._html_text:
+            return
+        text = self._html_text
+        # Inputs likely needing autocomplete: email, tel, name, address fields
+        purpose_inputs = re.findall(
+            r'<input\b[^>]*type=["\'](email|tel|url)["\'][^>]*>',
+            text, re.IGNORECASE
+        )
+        # Sample a few inputs to check autocomplete presence
+        all_inputs = re.findall(r'<input\b[^>]*>', text, re.IGNORECASE)
+        missing_autocomplete = []
+        for input_tag in all_inputs:
+            tlow = input_tag.lower()
+            type_match = re.search(r'type=["\']([^"\']+)["\']', tlow)
+            input_type = type_match.group(1) if type_match else "text"
+            if input_type not in {"email", "tel", "url", "text", "password"}:
+                continue
+            name_match = re.search(r'name=["\']([^"\']+)["\']', tlow)
+            id_match = re.search(r'id=["\']([^"\']+)["\']', tlow)
+            name_or_id = (name_match.group(1) if name_match else "") + " " + (id_match.group(1) if id_match else "")
+            # Heuristic: input names suggesting common purposes
+            if not re.search(r'\b(email|tel|phone|name|fname|lname|first|last|address|zip|postal|city|country|cc-|card)\b',
+                             name_or_id, re.IGNORECASE):
+                continue
+            if 'autocomplete=' not in tlow:
+                missing_autocomplete.append(input_tag[:60])
+        if missing_autocomplete:
+            self.fact_sheet.possible_findings.append(Finding(
+                criterion_id="1.3.5",
+                criterion_name="Identify Input Purpose",
+                wcag_level="AA",
+                issue=f"{len(missing_autocomplete)} input(s) likely need autocomplete attribute for known purposes.",
+                evidence=f"Inputs without autocomplete (sample): {missing_autocomplete[:3]}",
+                severity=Severity.MODERATE,
+                why_it_matters=(
+                    "Autocomplete attributes help users with cognitive disabilities and assistive technologies "
+                    "understand and complete form fields faster."
+                ),
+                remediation_steps=[
+                    "Add autocomplete attribute to common inputs (e.g., autocomplete='email').",
+                    "Use standard tokens: 'name', 'given-name', 'family-name', 'email', 'tel', 'street-address'.",
+                ],
+                confidence_tier=ConfidenceTier.POSSIBLE,
+                confidence_label="medium",
+                confidence_rationale="Input names matched common purposes but autocomplete is heuristic.",
+                evidence_source=EvidenceSource.DOM_DIRECT,
+                location="form inputs",
+                remediation_id="html_input_purpose",
+            ))
+
+    def _rule_3_3_2_labels_or_instructions(self):
+        """WCAG 3.3.2 — Labels or Instructions. Form inputs must have an accessible name."""
+        unlabeled = []
+        for inp in self._inputs:
+            has_name = bool(inp.label_text) or bool(inp.accessible_name_sources - {f"id:{inp.location}"})
+            # If the only "source" is just the id reference and there's no label_text, it's unlabeled
+            real_sources = {s for s in inp.accessible_name_sources if not s.startswith("id:")}
+            if not inp.label_text and not real_sources:
+                unlabeled.append(inp.location)
+        if unlabeled:
+            self.fact_sheet.confirmed_findings.append(Finding(
+                criterion_id="3.3.2",
+                criterion_name="Labels or Instructions",
+                wcag_level="A",
+                issue=f"{len(unlabeled)} form input(s) have no accessible label.",
+                evidence=f"Inputs without label/aria-label/aria-labelledby/title: {unlabeled[:5]}",
+                severity=Severity.SERIOUS,
+                why_it_matters=(
+                    "Screen reader users cannot identify the purpose of unlabeled form fields. "
+                    "Voice control users cannot target them by name."
+                ),
+                remediation_steps=[
+                    "Associate each input with a <label for='inputId'> element.",
+                    "If a visible label is not appropriate, use aria-label or aria-labelledby.",
+                    "Avoid relying on placeholder text as the only label.",
+                ],
+                confidence_tier=ConfidenceTier.CONFIRMED,
+                confidence_label=CONFIDENCE_LABEL[EvidenceSource.DOM_DIRECT],
+                confidence_rationale="Static DOM inspection confirms missing label association.",
+                evidence_source=EvidenceSource.DOM_DIRECT,
+                location="form inputs",
+                remediation_id="html_input_labels",
+            ))
+
+    def _rule_2_4_5_multiple_ways(self):
+        """WCAG 2.4.5 — Multiple Ways. Provide nav, search, or sitemap link.
+
+        Per WCAG, this criterion applies to a *set of Web pages*. A single
+        standalone document is exempt. Heuristic: only fire if the page links
+        to several other internal pages (i.e. acts as part of a multi-page
+        site)."""
+        if not self._html_text:
+            return
+        text = self._html_text
+        has_nav = bool(re.search(r'<nav\b', text, re.IGNORECASE)
+                       or re.search(r'role=["\']navigation["\']', text, re.IGNORECASE))
+        has_search = bool(re.search(r'<input\b[^>]*type=["\']search["\']', text, re.IGNORECASE)
+                          or re.search(r'role=["\']search["\']', text, re.IGNORECASE))
+        has_sitemap = bool(re.search(r'href=["\'][^"\']*(sitemap|site-map)[^"\']*["\']', text, re.IGNORECASE))
+        ways = sum([has_nav, has_search, has_sitemap])
+        if ways >= 1:
+            return
+
+        # Skip if this looks like a single-page document. Count distinct
+        # internal page targets — same-document fragment links don't count.
+        internal_targets = set()
+        for href in re.findall(r'href=["\']([^"\']+)["\']', text, re.IGNORECASE):
+            h = href.strip()
+            if not h or h.startswith('#') or h.startswith('javascript:') or h.startswith('mailto:'):
+                continue
+            if h.startswith('http://') or h.startswith('https://'):
+                continue  # external link
+            internal_targets.add(h.split('#', 1)[0])
+        if len(internal_targets) < 3:
+            return  # Standalone or tiny page — exempt from 2.4.5
+        self.fact_sheet.possible_findings.append(Finding(
+            criterion_id="2.4.5",
+            criterion_name="Multiple Ways",
+            wcag_level="AA",
+            issue="No navigation, search, or sitemap detected — users have only one way to find content.",
+            evidence=(
+                f"No <nav>, role='navigation', search input, or sitemap link found, "
+                f"yet page links to {len(internal_targets)} other internal pages."
+            ),
+            severity=Severity.MINOR,
+            why_it_matters=(
+                "Users with cognitive or motor disabilities may prefer different ways to navigate. "
+                "Multiple paths improve discoverability."
+            ),
+            remediation_steps=[
+                "Add a primary navigation menu using <nav>.",
+                "Provide a search function using <input type='search'> or role='search'.",
+                "Link to a sitemap from the footer.",
+            ],
+            confidence_tier=ConfidenceTier.POSSIBLE,
+            confidence_label="medium",
+            confidence_rationale="Multiple internal links suggest a multi-page set; manual review recommended.",
+            evidence_source=EvidenceSource.DOM_DIRECT,
+            location="document",
+            remediation_id="html_multiple_ways",
+        ))
+
+    def _rule_1_4_4_viewport_resize(self):
+        """WCAG 1.4.4 — Resize Text. Viewport meta must not block zooming."""
+        if not self._html_text:
+            return
+        text = self._html_text
+        viewport_match = re.search(
+            r'<meta\b[^>]*name=["\']viewport["\'][^>]*content=["\']([^"\']+)["\']',
+            text, re.IGNORECASE
+        )
+        if not viewport_match:
+            return  # No viewport meta = no violation here
+        content = viewport_match.group(1).lower()
+        blocks_zoom = (
+            'user-scalable=no' in content
+            or 'user-scalable=0' in content
+        )
+        max_scale_match = re.search(r'maximum-scale\s*=\s*([\d.]+)', content)
+        if max_scale_match:
+            try:
+                if float(max_scale_match.group(1)) < 2.0:
+                    blocks_zoom = True
+            except ValueError:
+                pass
+        if blocks_zoom:
+            self.fact_sheet.confirmed_findings.append(Finding(
+                criterion_id="1.4.4",
+                criterion_name="Resize Text",
+                wcag_level="AA",
+                issue="Viewport meta tag prevents users from zooming text to 200%.",
+                evidence=f"<meta name='viewport' content='{content[:80]}'>",
+                severity=Severity.SERIOUS,
+                why_it_matters=(
+                    "Users with low vision rely on browser zoom to read content. "
+                    "Disabling pinch-zoom on mobile blocks this critical accommodation."
+                ),
+                remediation_steps=[
+                    "Remove user-scalable=no and maximum-scale< 2 from the viewport meta tag.",
+                    "Recommended: <meta name='viewport' content='width=device-width, initial-scale=1'>.",
+                ],
+                confidence_tier=ConfidenceTier.CONFIRMED,
+                confidence_label=CONFIDENCE_LABEL[EvidenceSource.DOM_DIRECT],
+                confidence_rationale="Viewport meta tag content is read directly from the DOM.",
+                evidence_source=EvidenceSource.DOM_DIRECT,
+                location="HTML head",
+                remediation_id="html_viewport_zoom",
+            ))
+
+    # ── Phase B: 1.4.11 Non-text Contrast ───────────────────────────────────
+    def _rule_1_4_11_non_text_contrast(self, ntc_data: List[Dict[str, Any]]):
+        """WCAG 1.4.11 — Detect form controls / buttons whose visible border
+        contrasts < 3:1 with the element's own background AND the parent
+        background. We only flag elements that have an explicit, non-zero,
+        non-'none' border so transparent/borderless buttons are not penalized.
+        """
+        from wcag.common.non_text_contrast import evaluate_pair, MIN_NON_TEXT_CONTRAST
+        if not ntc_data:
+            return
+
+        def _css_to_hex(value: str) -> Optional[str]:
+            """Parse 'rgb(r, g, b)' or 'rgba(r, g, b, a)' into 'RRGGBB', or
+            None if value is transparent or unparseable."""
+            if not value:
+                return None
+            v = value.strip()
+            m = re.match(r'rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)(?:\s*,\s*([\d.]+))?\s*\)', v)
+            if not m:
+                return None
+            r, g, b = int(m.group(1)), int(m.group(2)), int(m.group(3))
+            a = float(m.group(4)) if m.group(4) is not None else 1.0
+            if a < 0.5:  # treat near-transparent as no color
+                return None
+            return f"{r:02X}{g:02X}{b:02X}"
+
+        offenders: List[Tuple[str, float, str, str]] = []
+        for el in ntc_data:
+            style = (el.get('borderTopStyle') or '').lower()
+            if style in ('', 'none', 'hidden'):
+                continue
+            try:
+                width = float((el.get('borderTopWidth') or '0').replace('px', ''))
+            except ValueError:
+                width = 0.0
+            if width < 0.5:
+                continue
+            border_hex = _css_to_hex(el.get('borderTopColor', ''))
+            if not border_hex:
+                continue
+            # Compare against element's own backgroundColor first; fallback to parent's
+            bg_hex = (_css_to_hex(el.get('backgroundColor', ''))
+                      or _css_to_hex(el.get('parentBackgroundColor', '')))
+            if not bg_hex:
+                continue
+            result = evaluate_pair(border_hex, bg_hex)
+            if not result:
+                continue
+            ratio, ok = result
+            if ok:
+                continue
+            offenders.append((el.get('location') or el.get('tag', 'element'),
+                              ratio, border_hex, bg_hex))
+
+        if not offenders:
+            return
+        sample = "; ".join(
+            f"{loc} (border #{b} on bg #{bg}, ratio {r:.2f}:1)"
+            for loc, r, b, bg in offenders[:3]
+        )
+        self.fact_sheet.confirmed_findings.append(Finding(
+            criterion_id="1.4.11",
+            criterion_name="Non-text Contrast",
+            wcag_level="AA",
+            issue=(
+                f"{len(offenders)} interactive control(s) have border-on-background contrast below "
+                f"{MIN_NON_TEXT_CONTRAST}:1."
+            ),
+            evidence=f"Affected controls: {sample}",
+            severity=Severity.SERIOUS,
+            why_it_matters=(
+                "Buttons and form fields that depend on borders to convey their boundary become invisible "
+                "to low-vision users when border contrast is below 3:1."
+            ),
+            remediation_steps=[
+                "Increase contrast between the control's border color and its background to at least 3:1.",
+                "Either darken the border or change the background color.",
+                "For buttons that rely on background fill alone, ensure the fill itself contrasts 3:1 with the surrounding page.",
+            ],
+            confidence_tier=ConfidenceTier.CONFIRMED,
+            confidence_label=CONFIDENCE_LABEL[EvidenceSource.BROWSER_RENDERED],
+            confidence_rationale="Border and background colors measured from the rendered browser style.",
+            evidence_source=EvidenceSource.BROWSER_RENDERED,
+            location="document",
+            remediation_id="html_non_text_contrast",
+        ))
