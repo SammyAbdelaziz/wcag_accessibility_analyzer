@@ -709,6 +709,11 @@ class HtmlAnalyzer:
         self._rule_2_1_1_keyboard_handlers()
         self._rule_2_2_1_meta_refresh()
         self._rule_1_4_12_text_spacing_important()
+        # Phase H additions
+        self._rule_3_2_1_on_focus_change()
+        self._rule_3_2_2_on_input_change()
+        self._rule_3_3_1_error_identification_readiness()
+        self._rule_1_3_3_sensory_characteristics()
 
     def _run_rendered_rules(self):
         if not self._html_text:
@@ -2297,6 +2302,269 @@ class HtmlAnalyzer:
             location="CSS",
             remediation_id="html_text_spacing_important",
             remediation_data={"rules": core_offenders},
+        ))
+
+    # ── Phase H: 3.2.1 On Focus ─────────────────────────────────────────────
+    def _rule_3_2_1_on_focus_change(self):
+        """WCAG 3.2.1 — When a control receives focus, it must NOT trigger a
+        change of context (form submit, navigation). Strict regex match for
+        onfocus handlers that auto-submit or navigate.
+        """
+        if not self._html_text:
+            return
+        # Match elements with onfocus="<auto-submit/navigate pattern>"
+        pattern = re.compile(
+            r"<[^>]*\bonfocus\s*=\s*['\"]"
+            r"([^'\"]*(?:\.submit\s*\(|window\.location|document\.location|location\.href|location\.assign|location\.replace)[^'\"]*)"
+            r"['\"][^>]*>",
+            re.IGNORECASE,
+        )
+        offenders = []
+        for m in pattern.finditer(self._html_text):
+            offenders.append({
+                "handler": m.group(1)[:80],
+                "snippet": m.group(0)[:120],
+            })
+        if not offenders:
+            return
+        sample = "; ".join(f"onfocus=\"{o['handler']}\"" for o in offenders[:3])
+        self.fact_sheet.confirmed_findings.append(Finding(
+            criterion_id="3.2.1",
+            criterion_name="On Focus",
+            wcag_level="A",
+            issue=(
+                f"{len(offenders)} element(s) auto-submit or navigate on focus, "
+                "causing an unexpected change of context."
+            ),
+            evidence=f"Auto-action onfocus handlers: {sample}.",
+            severity=Severity.SERIOUS,
+            why_it_matters=(
+                "When focus alone triggers a form submit or page navigation, keyboard and "
+                "screen reader users cannot tab through controls without unintended actions. "
+                "Context changes must be initiated by explicit activation (Enter/Space/click)."
+            ),
+            remediation_steps=[
+                "📍 WHERE TO FIX: Each element with onfocus that submits or navigates.",
+                "  • Move the action to onclick or onchange after explicit user activation.",
+                "  • If the focus must trigger something, add a confirmation step before the context change.",
+                "  • Test by tabbing through the form — focus should NEVER cause submission or navigation.",
+            ],
+            confidence_tier=ConfidenceTier.CONFIRMED,
+            confidence_label=CONFIDENCE_LABEL[EvidenceSource.DOM_DIRECT],
+            confidence_rationale="onfocus handler text matched directly against known auto-submit/navigate patterns.",
+            evidence_source=EvidenceSource.DOM_DIRECT,
+            location="Interactive elements",
+            remediation_id="html_on_focus_context_change",
+            remediation_data={"controls": offenders},
+        ))
+
+    # ── Phase H: 3.2.2 On Input ─────────────────────────────────────────────
+    def _rule_3_2_2_on_input_change(self):
+        """WCAG 3.2.2 — Changing the value of a control must NOT auto-trigger
+        a change of context. Common offenders: <select onchange="this.form.submit()">
+        and onchange="window.location=...".
+        """
+        if not self._html_text:
+            return
+        pattern = re.compile(
+            r"<[^>]*\bon(?:change|input)\s*=\s*['\"]"
+            r"([^'\"]*(?:\.submit\s*\(|window\.location|document\.location|location\.href|location\.assign|location\.replace)[^'\"]*)"
+            r"['\"][^>]*>",
+            re.IGNORECASE,
+        )
+        offenders = []
+        for m in pattern.finditer(self._html_text):
+            offenders.append({
+                "handler": m.group(1)[:80],
+                "snippet": m.group(0)[:120],
+            })
+        if not offenders:
+            return
+        sample = "; ".join(f"\"{o['handler']}\"" for o in offenders[:3])
+        self.fact_sheet.confirmed_findings.append(Finding(
+            criterion_id="3.2.2",
+            criterion_name="On Input",
+            wcag_level="A",
+            issue=(
+                f"{len(offenders)} element(s) auto-submit or navigate when their "
+                "value changes (onchange/oninput)."
+            ),
+            evidence=f"Auto-action onchange/oninput handlers: {sample}.",
+            severity=Severity.SERIOUS,
+            why_it_matters=(
+                "Many users navigate select lists with arrow keys, which fires onchange "
+                "for each option visited. Auto-submitting or navigating on every change "
+                "prevents them from seeing other options. WCAG 3.2.2 requires explicit "
+                "activation (a Submit button or similar) for context changes."
+            ),
+            remediation_steps=[
+                "📍 WHERE TO FIX: Each <select>/<input> with auto-submit or auto-navigate onchange.",
+                "  • Add an explicit Submit button and remove the onchange auto-action.",
+                "  • If you need progressive disclosure, update visible content but do NOT navigate or submit.",
+                "  • Test with keyboard: arrow through the <select> options — page should not reload.",
+            ],
+            confidence_tier=ConfidenceTier.CONFIRMED,
+            confidence_label=CONFIDENCE_LABEL[EvidenceSource.DOM_DIRECT],
+            confidence_rationale="onchange/oninput handler text matched directly against known auto-submit/navigate patterns.",
+            evidence_source=EvidenceSource.DOM_DIRECT,
+            location="Form controls",
+            remediation_id="html_on_input_context_change",
+            remediation_data={"controls": offenders},
+        ))
+
+    # ── Phase H: 3.3.1 Error Identification ─────────────────────────────────
+    def _rule_3_3_1_error_identification_readiness(self):
+        """WCAG 3.3.1 — When an input error is detected, it must be identified
+        in text. Static analysis can verify *readiness*: every <input required>
+        should have aria-describedby (pointing to a help/error message) AND an
+        aria-invalid attribute can be set when validation fails. We strictly
+        flag required inputs with NO aria-describedby and NO aria-invalid
+        attribute at all (so the form has no programmatic error wiring).
+        """
+        if not self._html_text:
+            return
+        # Find every required input/select/textarea (boolean attribute, with or without value).
+        pattern = re.compile(
+            r"<(input|select|textarea)\b([^>]*)\brequired\b([^>]*)>",
+            re.IGNORECASE,
+        )
+        offenders = []
+        for m in pattern.finditer(self._html_text):
+            tag = m.group(1).lower()
+            attrs = (m.group(2) + " " + m.group(3)).lower()
+            # Skip type=hidden / type=submit / type=button — required is meaningless there
+            if tag == "input":
+                m_type = re.search(r"\btype\s*=\s*['\"](\w+)['\"]", attrs)
+                if m_type and m_type.group(1) in {"hidden", "submit", "button", "image", "reset"}:
+                    continue
+            has_describedby = re.search(r"\baria-describedby\s*=", attrs)
+            has_invalid = re.search(r"\baria-invalid\s*=", attrs)
+            if has_describedby or has_invalid:
+                continue
+            offenders.append({
+                "tag": tag,
+                "snippet": m.group(0)[:120],
+            })
+        if not offenders:
+            return
+        sample = "; ".join(f"<{o['tag']}> {o['snippet']}" for o in offenders[:3])
+        self.fact_sheet.confirmed_findings.append(Finding(
+            criterion_id="3.3.1",
+            criterion_name="Error Identification",
+            wcag_level="A",
+            issue=(
+                f"{len(offenders)} required field(s) have no error-message wiring "
+                "(no aria-describedby and no aria-invalid)."
+            ),
+            evidence=f"Required fields without error wiring: {sample}.",
+            severity=Severity.MODERATE,
+            why_it_matters=(
+                "When validation fails, screen readers need a way to announce the error. "
+                "Without aria-describedby (pointing at an error message) or aria-invalid "
+                "(marking the field as in-error), users may not know which field failed "
+                "or why."
+            ),
+            remediation_steps=[
+                "📍 WHERE TO FIX: Each <input required>/<select required>/<textarea required>.",
+                "  • Add aria-describedby pointing to a sibling element with the error/help text.",
+                "  • Toggle aria-invalid='true' on the field when validation fails (and 'false'/remove when fixed).",
+                "  • Provide visible error text near the field (don't rely only on color).",
+                "  • Test by submitting with errors and verifying a screen reader announces the failure.",
+            ],
+            confidence_tier=ConfidenceTier.CONFIRMED,
+            confidence_label=CONFIDENCE_LABEL[EvidenceSource.DOM_DIRECT],
+            confidence_rationale="required attribute and aria-describedby/aria-invalid attributes read directly from source HTML.",
+            evidence_source=EvidenceSource.DOM_DIRECT,
+            location="Form controls",
+            remediation_id="html_error_identification_readiness",
+            remediation_data={"controls": offenders},
+        ))
+
+    # ── Phase H: 1.3.3 Sensory Characteristics ──────────────────────────────
+    def _rule_1_3_3_sensory_characteristics(self):
+        """WCAG 1.3.3 — Instructions must not rely solely on sensory characteristics
+        like shape, color, position, or sound. Strict regex on body text for
+        well-known offending phrases.
+        """
+        if not self.fact_sheet.paragraphs:
+            return
+        # Phrases like:
+        #   "click the red button", "press the green icon"
+        #   "see the link on the right", "use the menu in the upper-right"
+        #   "the round/square/triangular icon"
+        color_phrase = re.compile(
+            r"\b(?:click|press|tap|select|choose|use|see|look\s+at|find|locate)\b"
+            r"\s+(?:the\s+)?"
+            r"(?:red|green|blue|yellow|orange|purple|pink|black|white|gray|grey|brown)\s+"
+            r"(?:button|icon|link|tab|box|item|element|circle|square|arrow|dot|marker)\b",
+            re.IGNORECASE,
+        )
+        position_phrase = re.compile(
+            r"\b(?:click|press|tap|select|choose|use|see|look\s+at|find|locate)\b"
+            r"\s+(?:the\s+)?"
+            r"(?:button|icon|link|tab|box|menu|panel|item)\s+"
+            r"(?:on|at|to|in)\s+the\s+"
+            r"(?:right|left|top|bottom|upper|lower|center)\b",
+            re.IGNORECASE,
+        )
+        shape_phrase = re.compile(
+            r"\b(?:click|press|tap|select|choose|use|see|look\s+at|find|locate)\b"
+            r"\s+(?:the\s+)?"
+            r"(?:round|circular|square|rectangular|triangular|diamond-shaped|star-shaped)\s+"
+            r"(?:button|icon|link|tab|box|element)\b",
+            re.IGNORECASE,
+        )
+
+        offenders: List[Dict[str, Any]] = []
+        for paragraph in self.fact_sheet.paragraphs:
+            text = (paragraph.text or "").strip()
+            if not text:
+                continue
+            for kind, pat in (("color", color_phrase),
+                              ("position", position_phrase),
+                              ("shape", shape_phrase)):
+                m = pat.search(text)
+                if m:
+                    offenders.append({
+                        "kind": kind,
+                        "paragraph_index": paragraph.index,
+                        "snippet": m.group(0)[:80],
+                    })
+                    break  # one finding per paragraph
+        if not offenders:
+            return
+        sample = "; ".join(
+            f"{o['kind']}-only: \"{o['snippet']}\"" for o in offenders[:3]
+        )
+        self.fact_sheet.confirmed_findings.append(Finding(
+            criterion_id="1.3.3",
+            criterion_name="Sensory Characteristics",
+            wcag_level="A",
+            issue=(
+                f"{len(offenders)} paragraph(s) reference UI elements only by "
+                "color, shape, or position."
+            ),
+            evidence=f"Sensory-only references: {sample}.",
+            severity=Severity.MODERATE,
+            why_it_matters=(
+                "Users who are blind, color-blind, using screen readers, or accessing the "
+                "page through linearized layouts cannot identify a control by its visual "
+                "appearance or screen position. Instructions must include a textual cue "
+                "(name, label, or relationship) that does not rely on sensory characteristics."
+            ),
+            remediation_steps=[
+                "📍 WHERE TO FIX: Each paragraph with sensory-only instructions.",
+                "  • Add the control's name or label: \"Click the red Submit button\" instead of \"click the red button\".",
+                "  • Combine color/position with text: \"Use the menu labeled 'Help' (top-right)\" rather than \"the menu on the right\".",
+                "  • Reword shape references to use the visible label.",
+            ],
+            confidence_tier=ConfidenceTier.CONFIRMED,
+            confidence_label=CONFIDENCE_LABEL[EvidenceSource.TEXT_CONTENT],
+            confidence_rationale="Body text scanned for known sensory-only phrase patterns.",
+            evidence_source=EvidenceSource.TEXT_CONTENT,
+            location="Document body text",
+            remediation_id="html_sensory_characteristics",
+            remediation_data={"references": offenders},
         ))
 
     # ── Phase B: 1.4.11 Non-text Contrast ───────────────────────────────────

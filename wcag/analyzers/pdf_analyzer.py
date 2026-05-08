@@ -523,6 +523,44 @@ class PdfAnalyzer:
             },
         ))
 
+        # Phase H: same evidence also fails 4.1.2 Name, Role, Value — programmatic
+        # name is missing for these form controls. Emit a companion finding so
+        # downstream consumers see both the structural (1.3.1) and the
+        # name/role/value (4.1.2) failure surfaces.
+        self.fact_sheet.confirmed_findings.append(Finding(
+            criterion_id="4.1.2",
+            criterion_name="Name, Role, Value",
+            wcag_level="A",
+            issue=f"{len(unlabeled)} AcroForm field(s) expose no programmatic name (no /TU tooltip).",
+            evidence=f"Form fields without an accessible name: {example_str}.",
+            severity=Severity.SERIOUS,
+            why_it_matters=(
+                "WCAG 4.1.2 requires every UI component to expose its name, role, and "
+                "value to assistive technology. PDF form fields without /TU have no name "
+                "for AT to announce, so users cannot tell what each field is for."
+            ),
+            remediation_steps=[
+                f"📍 WHERE TO FIX: {len(unlabeled)} AcroForm fields need a /TU tooltip.",
+                f"   Fields: {example_str[:200]}",
+                "",
+                "HOW TO FIX:",
+                "  • Adobe Acrobat Pro: Right-click each field → Properties → General → Tooltip.",
+                "  • The tooltip becomes the field's accessible name for screen readers.",
+                "  • In Word: use Content Controls and set the Title — the title carries through to /TU on export.",
+            ],
+            confidence_tier=ConfidenceTier.CONFIRMED,
+            confidence_label="high",
+            confidence_rationale=f"Absence of /TU entry confirmed directly on {len(unlabeled)} AcroForm field objects.",
+            evidence_source=EvidenceSource.XML_DIRECT,
+            location=f"{len(unlabeled)} form field(s) across {self._page_count} page(s)",
+            remediation_id="pdf_form_names_412",
+            remediation_data={
+                "action": "add_form_field_tooltips",
+                "unlabeled_count": len(unlabeled),
+                "fields": [{"name": f["field_name"], "type": f["field_type"], "page": f["page"]} for f in unlabeled[:10]],
+            },
+        ))
+
     def _rule_1_3_1_headings(self):
         """
         If tagged: check heading structure present.
