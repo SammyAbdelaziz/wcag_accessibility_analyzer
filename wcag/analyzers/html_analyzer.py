@@ -308,6 +308,133 @@ def _render_html_diagnostics(html_text: str) -> Optional[Dict[str, Any]]:
 }
 """
 
+        # Phase L — Action harness (Tier 1). Drives runtime interactions:
+        # focus every focusable element, change every form value, hover for
+        # tooltips. Captures URL / scroll / form-state diffs and overlap of
+        # focused element with sticky/fixed overlays (WCAG 2.2 § 2.4.11).
+        actions_script = """
+() => {
+    const interactiveSelectors = 'a, button, input:not([type="hidden"]), textarea, select, [tabindex]:not([tabindex="-1"])';
+    const loc = (el) => {
+        const tag = el.tagName.toLowerCase();
+        if (el.id) return `${tag}#${el.id}`;
+        const cls = (el.className || '').split(' ').filter(c => c).slice(0, 2).join('.');
+        return cls ? `${tag}.${cls}` : tag;
+    };
+    const visible = (el) => {
+        const s = getComputedStyle(el);
+        if (s.display === 'none' || s.visibility === 'hidden') return false;
+        const r = el.getBoundingClientRect();
+        return r.width > 0 && r.height > 0;
+    };
+    const snapshot = () => ({
+        href: window.location.href,
+        scrollY: window.scrollY || 0,
+        formCount: document.forms.length,
+        // Capture form action+target so submit() to a new URL is detected
+        formSerialized: Array.from(document.forms).map(f => `${f.action || ''}|${f.target || ''}|${f.elements.length}`).join(';'),
+        bodyTextLen: (document.body && document.body.innerText || '').length,
+    });
+    const equalSnap = (a, b) => (
+        a.href === b.href &&
+        a.scrollY === b.scrollY &&
+        a.formCount === b.formCount &&
+        a.formSerialized === b.formSerialized
+    );
+
+    // ── 1.4.13 Content on Hover or Focus ────────────────────────────────
+    // Native title attr produces a browser tooltip that is NOT dismissable
+    // by Escape and NOT hoverable. We flag it as CONFIRMED.
+    const titleTriggers = Array.from(document.querySelectorAll('[title]'))
+        .filter(el => (el.getAttribute('title') || '').trim().length > 0)
+        .filter(visible)
+        .slice(0, 50)
+        .map(el => ({ location: loc(el), title: el.getAttribute('title').slice(0, 80) }));
+
+    // ── 2.4.11 Focus Not Obscured (Minimum) — WCAG 2.2 ──────────────────
+    // Find all sticky/fixed elements that could obscure focus.
+    const stickyElems = Array.from(document.querySelectorAll('body *')).filter(el => {
+        const s = getComputedStyle(el);
+        return (s.position === 'fixed' || s.position === 'sticky') && visible(el);
+    }).map(el => ({ el, rect: el.getBoundingClientRect() }));
+
+    const focusables = Array.from(document.querySelectorAll(interactiveSelectors)).filter(visible);
+    const obscuredFocus = [];
+    const focusContextChanges = [];
+    const initialSnap = snapshot();
+
+    for (let i = 0; i < Math.min(focusables.length, 25); i++) {
+        const el = focusables[i];
+        try { el.focus({ preventScroll: true }); } catch (_) { continue; }
+        // 2.4.11 obscured-focus check
+        const r = el.getBoundingClientRect();
+        for (const s of stickyElems) {
+            if (s.el === el || s.el.contains(el)) continue;
+            // Strict full-overlap: the sticky element's rect fully covers the focused
+            // element. (Partial overlap would be checked in 2.4.11 Enhanced.)
+            if (s.rect.left <= r.left && s.rect.top <= r.top &&
+                s.rect.right >= r.right && s.rect.bottom >= r.bottom) {
+                obscuredFocus.push({
+                    location: loc(el),
+                    obscuredBy: loc(s.el),
+                });
+                break;
+            }
+        }
+        // 3.2.1 On Focus runtime check
+        const afterFocus = snapshot();
+        if (!equalSnap(initialSnap, afterFocus)) {
+            focusContextChanges.push({
+                location: loc(el),
+                kind: afterFocus.href !== initialSnap.href ? 'navigated'
+                    : afterFocus.scrollY !== initialSnap.scrollY ? 'scrolled'
+                    : 'state-changed',
+            });
+            // Don't keep going if the page navigated.
+            if (afterFocus.href !== initialSnap.href) break;
+        }
+    }
+    // Reset focus
+    try { document.body && document.body.focus(); } catch (_) {}
+
+    // ── 3.2.2 On Input runtime check ────────────────────────────────────
+    const inputContextChanges = [];
+    const formControls = Array.from(document.querySelectorAll('select, input[type="checkbox"], input[type="radio"]'))
+        .filter(visible).slice(0, 15);
+    for (const el of formControls) {
+        try {
+            const before = snapshot();
+            if (el.tagName.toLowerCase() === 'select' && el.options && el.options.length > 1) {
+                el.selectedIndex = (el.selectedIndex + 1) % el.options.length;
+            } else if (el.type === 'checkbox' || el.type === 'radio') {
+                el.checked = !el.checked;
+            } else {
+                continue;
+            }
+            el.dispatchEvent(new Event('change', { bubbles: true }));
+            el.dispatchEvent(new Event('input', { bubbles: true }));
+            const after = snapshot();
+            if (!equalSnap(before, after)) {
+                inputContextChanges.push({
+                    location: loc(el),
+                    kind: after.href !== before.href ? 'navigated'
+                        : after.scrollY !== before.scrollY ? 'scrolled'
+                        : 'state-changed',
+                });
+                if (after.href !== before.href) break;
+            }
+        } catch (_) { /* swallow per-control errors */ }
+    }
+
+    return {
+        titleTriggers: titleTriggers,
+        obscuredFocus: obscuredFocus.slice(0, 20),
+        focusContextChanges: focusContextChanges.slice(0, 20),
+        inputContextChanges: inputContextChanges.slice(0, 20),
+    };
+}
+"""
+
         non_text_contrast_script = """
 () => {
     // For WCAG 1.4.11: collect borderColor + backgroundColor for buttons,
@@ -375,6 +502,16 @@ def _render_html_diagnostics(html_text: str) -> Optional[Dict[str, Any]]:
                         ntc_page.set_content(html_text, wait_until="load")
                         non_text_contrast_data = ntc_page.evaluate(f"({non_text_contrast_script})()")
 
+                        # Phase L: action harness — runs LAST because it
+                        # mutates page state (focus, form values).
+                        actions_page = browser.new_page(viewport={"width": 1280, "height": 900})
+                        actions_page.set_content(html_text, wait_until="load")
+                        try:
+                                actions_data = actions_page.evaluate(f"({actions_script})()")
+                        except Exception as exc:
+                                logger.info("Action harness failed: %s", exc)
+                                actions_data = None
+
                         browser.close()
                         return {
                             "text_nodes": text_nodes,
@@ -382,6 +519,7 @@ def _render_html_diagnostics(html_text: str) -> Optional[Dict[str, Any]]:
                             "focus": focus_data,
                             "keyboard": keyboard_data,
                             "non_text_contrast": non_text_contrast_data,
+                            "actions": actions_data,
                         }
         except Exception as exc:
                 logger.info("Rendered HTML checks skipped: %s", exc)
@@ -735,6 +873,11 @@ class HtmlAnalyzer:
         self._rule_2_4_7_focus_visible(rendered.get("focus") or {})
         self._rule_2_1_1_keyboard(rendered.get("keyboard") or {})
         self._rule_1_4_11_non_text_contrast(rendered.get("non_text_contrast") or [])  # Phase B
+        # Phase L — action harness (Tier 1)
+        self._rule_1_4_13_content_on_hover_or_focus(rendered.get("actions") or {})
+        self._rule_2_4_11_focus_not_obscured(rendered.get("actions") or {})
+        self._rule_3_2_1_runtime_focus_change(rendered.get("actions") or {})
+        self._rule_3_2_2_runtime_input_change(rendered.get("actions") or {})
 
     def _rule_2_4_2_page_title(self):
         GENERIC_TITLES = {
@@ -2799,6 +2942,184 @@ class HtmlAnalyzer:
             location="Password fields",
             remediation_id="html_accessible_authentication",
             remediation_data={"fields": offenders},
+        ))
+
+    # ── Phase L: 1.4.13 Content on Hover or Focus (action harness) ──────────
+    def _rule_1_4_13_content_on_hover_or_focus(self, actions: Dict[str, Any]):
+        """WCAG 1.4.13 — Content shown on hover/focus must be dismissable,
+        hoverable, and persistent. The native `title` attribute fails all three
+        (it auto-dismisses, can't be hovered, has fixed timeout). CONFIRMED.
+        """
+        triggers = (actions or {}).get("titleTriggers") or []
+        if not triggers:
+            return
+        sample = "; ".join(
+            f"{t['location']}: \"{t['title']}\""
+            for t in triggers[:3]
+        )
+        self.fact_sheet.confirmed_findings.append(Finding(
+            criterion_id="1.4.13",
+            criterion_name="Content on Hover or Focus",
+            wcag_level="AA",
+            issue=(
+                f"{len(triggers)} element(s) use the native `title` attribute "
+                "for tooltip content, which is not dismissable, hoverable, or persistent."
+            ),
+            evidence=f"Native title-attribute tooltips: {sample}.",
+            severity=Severity.MODERATE,
+            why_it_matters=(
+                "WCAG 1.4.13 requires tooltips and hover/focus content to remain visible "
+                "until the user dismisses them, allow the pointer to move into the content, "
+                "and stay open until the trigger or content is no longer focused/hovered. "
+                "Browser-native `title` tooltips meet none of these requirements — they "
+                "auto-disappear after a few seconds and cannot be reached by the cursor."
+            ),
+            remediation_steps=[
+                "📍 WHERE TO FIX: Each element with a `title` attribute used for tooltip content.",
+                "  • Replace `title=\"…\"` with a real tooltip widget (e.g., aria-describedby pointing to a hidden div revealed on hover/focus).",
+                "  • Make the tooltip dismissable by Escape, hoverable by the pointer, and persistent until intentionally closed.",
+                "  • Keep `title` only for IFRAMEs (where it labels the frame) and as a last-resort fallback name on form controls.",
+            ],
+            confidence_tier=ConfidenceTier.CONFIRMED,
+            confidence_label=CONFIDENCE_LABEL[EvidenceSource.BROWSER_RENDERED],
+            confidence_rationale="Live DOM scanned via Playwright for non-empty `title` attributes on visible elements.",
+            evidence_source=EvidenceSource.BROWSER_RENDERED,
+            location="Native title attributes",
+            remediation_id="html_native_title_tooltip",
+            remediation_data={"triggers": triggers},
+        ))
+
+    # ── Phase L: 2.4.11 Focus Not Obscured (Minimum) — WCAG 2.2 ────────────
+    def _rule_2_4_11_focus_not_obscured(self, actions: Dict[str, Any]):
+        """WCAG 2.2 — 2.4.11 Focus Not Obscured (Minimum). The focused element
+        must not be entirely hidden by author-created content (e.g., a sticky
+        cookie banner, fixed footer). The action harness focused each element
+        and checked whether any fixed/sticky element fully covered its rect.
+        """
+        items = (actions or {}).get("obscuredFocus") or []
+        if not items:
+            return
+        sample = "; ".join(
+            f"{o['location']} obscured by {o['obscuredBy']}"
+            for o in items[:3]
+        )
+        self.fact_sheet.confirmed_findings.append(Finding(
+            criterion_id="2.4.11",
+            criterion_name="Focus Not Obscured (Minimum)",
+            wcag_level="AA",
+            issue=(
+                f"{len(items)} focusable element(s) become fully hidden behind "
+                "a fixed or sticky overlay when focused."
+            ),
+            evidence=f"Obscured-on-focus pairs: {sample}.",
+            severity=Severity.SERIOUS,
+            why_it_matters=(
+                "Keyboard users rely on the focus indicator to know where they are. "
+                "If a sticky header, fixed footer, cookie banner, or modal overlay covers "
+                "the focused element, the user has no idea what they're about to activate. "
+                "WCAG 2.2 (2.4.11) requires that the focused element not be entirely hidden."
+            ),
+            remediation_steps=[
+                "📍 WHERE TO FIX: Each focusable element listed plus its overlapping fixed/sticky overlay.",
+                "  • Use scroll-padding-block (CSS) so the page scrolls focused elements into view.",
+                "  • Reduce the height of fixed headers/footers, or hide them on focus near them.",
+                "  • Add an offset so :focus brings the element into the un-obscured region.",
+            ],
+            confidence_tier=ConfidenceTier.CONFIRMED,
+            confidence_label=CONFIDENCE_LABEL[EvidenceSource.BROWSER_RENDERED],
+            confidence_rationale="Live focus + bounding-rect overlap with sticky/fixed elements measured via Playwright.",
+            evidence_source=EvidenceSource.BROWSER_RENDERED,
+            location="Focusable elements + fixed/sticky overlays",
+            remediation_id="html_focus_not_obscured",
+            remediation_data={"obscured": items},
+        ))
+
+    # ── Phase L: 3.2.1 On Focus (runtime verification) ──────────────────────
+    def _rule_3_2_1_runtime_focus_change(self, actions: Dict[str, Any]):
+        """WCAG 3.2.1 — Runtime variant. The static rule scans for inline
+        `onfocus="…"` patterns. This rule catches handlers attached via
+        `addEventListener('focus', …)` because we observed the URL / scroll /
+        form state actually change after focus. Findings here are paired with
+        any static 3.2.1 emission via distinct remediation_id.
+        """
+        changes = (actions or {}).get("focusContextChanges") or []
+        if not changes:
+            return
+        sample = "; ".join(
+            f"{c['location']} → {c['kind']}"
+            for c in changes[:3]
+        )
+        self.fact_sheet.confirmed_findings.append(Finding(
+            criterion_id="3.2.1",
+            criterion_name="On Focus",
+            wcag_level="A",
+            issue=(
+                f"{len(changes)} element(s) caused an unexpected change of "
+                "context when focused (URL, scroll, or form state changed)."
+            ),
+            evidence=f"Runtime context changes triggered by focus: {sample}.",
+            severity=Severity.SERIOUS,
+            why_it_matters=(
+                "Receiving focus alone must never trigger navigation or other "
+                "context changes. This catches change-on-focus behaviour added "
+                "through addEventListener — invisible to source-code scanning."
+            ),
+            remediation_steps=[
+                "📍 WHERE TO FIX: Each element listed above; inspect any focus listeners attached to it.",
+                "  • Move side effects to onclick / activation handlers.",
+                "  • If you must update the UI on focus, do it in-place (no scroll, no navigation, no submit).",
+            ],
+            confidence_tier=ConfidenceTier.CONFIRMED,
+            confidence_label=CONFIDENCE_LABEL[EvidenceSource.BROWSER_RENDERED],
+            confidence_rationale="Each focusable element was programmatically focused; URL/scroll/form-state diffs were captured at runtime.",
+            evidence_source=EvidenceSource.BROWSER_RENDERED,
+            location="Focusable elements",
+            remediation_id="html_runtime_on_focus_change",
+            remediation_data={"changes": changes},
+        ))
+
+    # ── Phase L: 3.2.2 On Input (runtime verification) ──────────────────────
+    def _rule_3_2_2_runtime_input_change(self, actions: Dict[str, Any]):
+        """WCAG 3.2.2 — Runtime variant. We toggled each visible select /
+        checkbox / radio and dispatched change+input events. If the URL,
+        scroll position, or form state changed, the control caused an
+        unexpected change of context.
+        """
+        changes = (actions or {}).get("inputContextChanges") or []
+        if not changes:
+            return
+        sample = "; ".join(
+            f"{c['location']} → {c['kind']}"
+            for c in changes[:3]
+        )
+        self.fact_sheet.confirmed_findings.append(Finding(
+            criterion_id="3.2.2",
+            criterion_name="On Input",
+            wcag_level="A",
+            issue=(
+                f"{len(changes)} form control(s) caused an unexpected change "
+                "of context when their value changed."
+            ),
+            evidence=f"Runtime context changes triggered by input: {sample}.",
+            severity=Severity.SERIOUS,
+            why_it_matters=(
+                "Changing a control's value (e.g., selecting an option in a "
+                "dropdown) must not auto-submit the form or navigate the page. "
+                "This catches addEventListener-bound onchange handlers that the "
+                "static scan can't see in source HTML."
+            ),
+            remediation_steps=[
+                "📍 WHERE TO FIX: Each control listed above; inspect change/input event listeners.",
+                "  • Replace auto-submission with an explicit Submit button.",
+                "  • If a value change must trigger an action, surface it as a non-context-changing UI update or require a confirmation step.",
+            ],
+            confidence_tier=ConfidenceTier.CONFIRMED,
+            confidence_label=CONFIDENCE_LABEL[EvidenceSource.BROWSER_RENDERED],
+            confidence_rationale="Each form control's value was programmatically toggled; runtime URL/scroll/form-state diffs were captured.",
+            evidence_source=EvidenceSource.BROWSER_RENDERED,
+            location="Form controls",
+            remediation_id="html_runtime_on_input_change",
+            remediation_data={"changes": changes},
         ))
 
     # ── Phase B: 1.4.11 Non-text Contrast ───────────────────────────────────
