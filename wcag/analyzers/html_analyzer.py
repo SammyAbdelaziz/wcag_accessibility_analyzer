@@ -858,6 +858,15 @@ class HtmlAnalyzer:
         self._rule_3_3_8_accessible_authentication()
         # Phase K addition
         self._rule_2_5_7_dragging_movements()
+        # Phase M — net-new SC (mostly HTML)
+        self._rule_1_4_2_audio_control()             # M1
+        self._rule_2_1_4_character_key_shortcuts()   # M2
+        self._rule_2_2_2_pause_stop_hide()           # M3
+        self._rule_2_3_1_three_flashes()             # M4
+        self._rule_2_5_2_pointer_cancellation()      # M5
+        self._rule_2_5_4_motion_actuation()          # M6
+        self._rule_3_2_6_consistent_help()           # M7 (WCAG 2.2)
+        self._rule_3_3_7_redundant_entry()           # M8 (WCAG 2.2)
 
     def _run_rendered_rules(self):
         if not self._html_text:
@@ -3047,6 +3056,565 @@ class HtmlAnalyzer:
             self.fact_sheet.possible_findings.append(finding)
         else:
             self.fact_sheet.confirmed_findings.append(finding)
+
+    # ── Phase M1: 1.4.2 Audio Control ──────────────────────────────────────
+    def _rule_1_4_2_audio_control(self):
+        """WCAG 1.4.2 — Audio that plays automatically for more than 3 seconds
+        must have a control to pause/stop it. We flag <audio autoplay> without
+        a `controls` attribute, and <video autoplay> without `muted` or
+        `controls` (video with sound).
+        """
+        if not self._html_text:
+            return
+        text = self._html_text
+        offenders: List[Dict[str, Any]] = []
+        # <audio autoplay …> without controls
+        for m in re.finditer(r"<audio\b([^>]*)>", text, re.IGNORECASE):
+            attrs = m.group(1).lower()
+            if 'autoplay' in attrs and 'controls' not in attrs:
+                offenders.append({"tag": "audio", "snippet": m.group(0)[:120]})
+        # <video autoplay …> with sound and no controls
+        for m in re.finditer(r"<video\b([^>]*)>", text, re.IGNORECASE):
+            attrs = m.group(1).lower()
+            if 'autoplay' in attrs and 'controls' not in attrs and 'muted' not in attrs:
+                offenders.append({"tag": "video", "snippet": m.group(0)[:120]})
+        if not offenders:
+            return
+        sample = "; ".join(o['snippet'] for o in offenders[:3])
+        self.fact_sheet.confirmed_findings.append(Finding(
+            criterion_id="1.4.2",
+            criterion_name="Audio Control",
+            wcag_level="A",
+            issue=f"{len(offenders)} auto-playing media element(s) without user controls.",
+            evidence=f"Auto-play media: {sample}.",
+            severity=Severity.SERIOUS,
+            why_it_matters=(
+                "Audio that starts playing automatically and cannot be paused interferes "
+                "with screen-reader speech, can disorient users with cognitive disabilities, "
+                "and is a common nuisance trigger for users with anxiety or sensory "
+                "sensitivities. WCAG 1.4.2 requires either no autoplay, or autoplay shorter "
+                "than 3 seconds, or a clearly accessible control to pause or stop the audio."
+            ),
+            remediation_steps=[
+                f"📍 WHERE TO FIX: {len(offenders)} <audio>/<video autoplay> tag(s).",
+                "  • Add the `controls` attribute so users can pause: <audio src='…' controls>",
+                "  • For background video, add `muted` so no audio plays: <video autoplay muted loop>",
+                "  • Better: remove autoplay entirely and let users start media themselves.",
+            ],
+            confidence_tier=ConfidenceTier.CONFIRMED,
+            confidence_label=CONFIDENCE_LABEL[EvidenceSource.DOM_DIRECT],
+            confidence_rationale="Parsed media element attributes directly from source HTML.",
+            evidence_source=EvidenceSource.DOM_DIRECT,
+            location=f"{len(offenders)} media element(s)",
+            remediation_id="html_audio_control",
+            remediation_data={"elements": offenders},
+        ))
+
+    # ── Phase M2: 2.1.4 Character Key Shortcuts ────────────────────────────
+    def _rule_2_1_4_character_key_shortcuts(self):
+        """WCAG 2.1.4 — If a keyboard shortcut is implemented using only letter,
+        punctuation, number, or symbol characters, it must be turn-off-able,
+        remappable, or only active on focus. We detect bare single-key handlers
+        in inline JS (e.printable check, e.key === 'a', etc.) without
+        modifier-key checks. POSSIBLE.
+        """
+        if not self._html_text:
+            return
+        text = self._html_text
+        # Look for keydown/keypress handlers comparing e.key/e.keyCode to a
+        # single character without checking modifiers.
+        offenders: List[Dict[str, Any]] = []
+        # Inline handlers — handle both quoting styles separately so an
+        # attribute like onkeydown="if (event.key === '/') …" doesn't get
+        # truncated at the inner quote.
+        handler_pat = re.compile(
+            r"""on(?:keydown|keypress|keyup)\s*=\s*(?:"([^"]+)"|'([^']+)')""",
+            re.IGNORECASE,
+        )
+        # Script blocks
+        script_pat = re.compile(r"<script[^>]*>(.*?)</script>", re.DOTALL | re.IGNORECASE)
+
+        single_key_pat = re.compile(
+            r"(?:e\.|event\.|ev\.)?key\s*===?\s*['\"]([a-zA-Z0-9/?])['\"]",
+            re.IGNORECASE,
+        )
+        modifier_pat = re.compile(
+            r"\b(?:ctrlKey|metaKey|altKey|shiftKey)\b", re.IGNORECASE
+        )
+        addEvent_keydown = re.compile(
+            r"addEventListener\s*\(\s*['\"](?:keydown|keypress|keyup)['\"]\s*,\s*([^)]+?)\)",
+            re.IGNORECASE | re.DOTALL,
+        )
+
+        # Inline attribute handlers
+        for m in handler_pat.finditer(text):
+            body = m.group(1) or m.group(2) or ''
+            keys = single_key_pat.findall(body)
+            if keys and not modifier_pat.search(body):
+                offenders.append({"context": "inline handler", "keys": keys[:5]})
+
+        # Script-block contents
+        for m in script_pat.finditer(text):
+            block = m.group(1)
+            if not addEvent_keydown.search(block):
+                continue
+            # Look for single-key comparisons that are not gated by modifier check
+            # in the same statement.
+            for keymatch in single_key_pat.finditer(block):
+                # Check the surrounding 80 chars for a modifier reference.
+                lo = max(0, keymatch.start() - 80)
+                hi = min(len(block), keymatch.end() + 80)
+                window = block[lo:hi]
+                if not modifier_pat.search(window):
+                    offenders.append({
+                        "context": "script keydown listener",
+                        "keys": [keymatch.group(1)],
+                    })
+                    break  # one per script is enough
+
+        if not offenders:
+            return
+        sample = "; ".join(
+            f"{o['context']} → key(s) {o['keys']}" for o in offenders[:3]
+        )
+        self.fact_sheet.possible_findings.append(Finding(
+            criterion_id="2.1.4",
+            criterion_name="Character Key Shortcuts",
+            wcag_level="A",
+            issue=(
+                f"{len(offenders)} single-character keyboard shortcut(s) detected with "
+                "no modifier-key gating, no obvious turn-off mechanism, and no focus check."
+            ),
+            evidence=f"Single-key shortcuts: {sample}.",
+            severity=Severity.MODERATE,
+            why_it_matters=(
+                "Single-character shortcuts (like '/' to open search) collide with speech "
+                "input dictation and one-finger keyboard users. WCAG 2.1.4 requires that "
+                "such shortcuts be turn-off-able, remappable, or only active when the "
+                "relevant component has focus."
+            ),
+            remediation_steps=[
+                f"📍 WHERE TO FIX: {len(offenders)} keyboard handler(s) in the source.",
+                "  • Require a modifier (Ctrl/Alt/Cmd) before triggering: if (e.ctrlKey && e.key === '/').",
+                "  • Or scope the shortcut to a focused component (only fire when document.activeElement is inside the widget).",
+                "  • Or expose user settings to disable/remap the shortcut.",
+            ],
+            confidence_tier=ConfidenceTier.POSSIBLE,
+            confidence_label="medium",
+            confidence_rationale="Inferred from the absence of modifier-key checks in the same handler scope; user code may still gate elsewhere.",
+            evidence_source=EvidenceSource.DOM_DIRECT,
+            location=f"{len(offenders)} handler(s)",
+            remediation_id="html_character_key_shortcuts",
+            remediation_data={"handlers": offenders},
+        ))
+
+    # ── Phase M3: 2.2.2 Pause, Stop, Hide ──────────────────────────────────
+    def _rule_2_2_2_pause_stop_hide(self):
+        """WCAG 2.2.2 — Moving, blinking, scrolling, or auto-updating content
+        that starts automatically, lasts more than 5 seconds, and is presented
+        in parallel with other content must have a pause/stop/hide mechanism.
+
+        Strict signals: <marquee> (deprecated, no native pause), <blink>, and
+        CSS animations with infinite iteration that aren't shorter than 5s.
+        """
+        if not self._html_text:
+            return
+        text = self._html_text
+        offenders: List[Dict[str, Any]] = []
+
+        # <marquee> tags
+        for m in re.finditer(r"<marquee\b", text, re.IGNORECASE):
+            offenders.append({"signal": "marquee", "snippet": "<marquee>"})
+        # <blink> tags
+        for m in re.finditer(r"<blink\b", text, re.IGNORECASE):
+            offenders.append({"signal": "blink", "snippet": "<blink>"})
+
+        # CSS animation-iteration-count: infinite + animation-duration > 5s
+        # (or unspecified, which defaults to 0 but combined with iteration:infinite
+        # most likely indicates a non-trivial loop set in CSS).
+        css_blocks = re.findall(r"<style[^>]*>(.*?)</style>", text, re.DOTALL | re.IGNORECASE)
+        css = "\n".join(css_blocks)
+        # Also scan inline style attributes.
+        inline_styles = re.findall(r"\bstyle\s*=\s*['\"]([^'\"]+)['\"]", text, re.IGNORECASE)
+        css = css + "\n" + "\n".join(inline_styles)
+
+        # Find rule-blocks (or inline) that contain "infinite" and check
+        # duration in the same rule.
+        rule_pat = re.compile(r"\{[^{}]*\}", re.DOTALL)
+        for m in rule_pat.finditer(css):
+            block = m.group(0).lower()
+            if 'infinite' not in block:
+                continue
+            # Look for animation-duration or animation: <duration>.
+            dur_match = re.search(r"animation(?:-duration)?\s*:\s*[^;]*?(\d+(?:\.\d+)?)(s|ms)", block)
+            if dur_match:
+                value = float(dur_match.group(1))
+                unit = dur_match.group(2)
+                seconds = value if unit == 's' else value / 1000.0
+                if seconds < 5.0:
+                    continue  # short animation, may be acceptable
+            offenders.append({"signal": "css_infinite_animation", "snippet": m.group(0)[:80]})
+        # Check for inline style animation:infinite without a hide button.
+        # Limit to 50 to avoid blowing up.
+        offenders = offenders[:50]
+        if not offenders:
+            return
+        sample = "; ".join(o['snippet'] for o in offenders[:3])
+        self.fact_sheet.confirmed_findings.append(Finding(
+            criterion_id="2.2.2",
+            criterion_name="Pause, Stop, Hide",
+            wcag_level="A",
+            issue=(
+                f"{len(offenders)} moving/blinking element(s) detected without an "
+                "obvious pause/stop/hide control."
+            ),
+            evidence=f"Auto-moving content: {sample}.",
+            severity=Severity.SERIOUS,
+            why_it_matters=(
+                "Continuously moving, scrolling, or blinking content distracts users with "
+                "cognitive disabilities and ADHD, makes it difficult or impossible for "
+                "screen-reader users to read static text near it, and can trigger vestibular "
+                "reactions. WCAG 2.2.2 requires a pause/stop/hide mechanism if the motion "
+                "lasts more than 5 seconds."
+            ),
+            remediation_steps=[
+                f"📍 WHERE TO FIX: {len(offenders)} moving element(s).",
+                "  • Replace <marquee> and <blink> with static content or CSS that respects @media (prefers-reduced-motion).",
+                "  • For looping CSS animations, add a visible Pause button or wrap in @media (prefers-reduced-motion: reduce) { animation: none }.",
+                "  • Limit any unavoidable motion to under 5 seconds total.",
+            ],
+            confidence_tier=ConfidenceTier.CONFIRMED,
+            confidence_label=CONFIDENCE_LABEL[EvidenceSource.DOM_DIRECT],
+            confidence_rationale="Parsed deprecated motion tags and CSS animation rules from source HTML.",
+            evidence_source=EvidenceSource.DOM_DIRECT,
+            location=f"{len(offenders)} element(s)/rule(s)",
+            remediation_id="html_pause_stop_hide",
+            remediation_data={"signals": offenders},
+        ))
+
+    # ── Phase M4: 2.3.1 Three Flashes or Below ─────────────────────────────
+    def _rule_2_3_1_three_flashes(self):
+        """WCAG 2.3.1 — Web pages do not contain anything that flashes more
+        than 3 times in any 1-second period. Static signal: CSS animation /
+        transition with very short duration AND infinite iteration. Strict.
+        """
+        if not self._html_text:
+            return
+        text = self._html_text
+        css_blocks = re.findall(r"<style[^>]*>(.*?)</style>", text, re.DOTALL | re.IGNORECASE)
+        css = "\n".join(css_blocks)
+        offenders: List[Dict[str, Any]] = []
+        rule_pat = re.compile(r"\{[^{}]*\}", re.DOTALL)
+        for m in rule_pat.finditer(css):
+            block = m.group(0).lower()
+            if 'infinite' not in block:
+                continue
+            dur_match = re.search(
+                r"animation(?:-duration)?\s*:\s*[^;]*?(\d+(?:\.\d+)?)(s|ms)",
+                block,
+            )
+            if not dur_match:
+                continue
+            value = float(dur_match.group(1))
+            unit = dur_match.group(2)
+            seconds = value if unit == 's' else value / 1000.0
+            # 3 flashes in 1 second = period < ~0.33s per cycle
+            if seconds <= 0.33:
+                offenders.append({
+                    "duration_seconds": round(seconds, 3),
+                    "snippet": m.group(0)[:80],
+                })
+        if not offenders:
+            return
+        sample = "; ".join(
+            f"{o['duration_seconds']}s loop: {o['snippet'][:50]}…"
+            for o in offenders[:3]
+        )
+        self.fact_sheet.confirmed_findings.append(Finding(
+            criterion_id="2.3.1",
+            criterion_name="Three Flashes or Below",
+            wcag_level="A",
+            issue=(
+                f"{len(offenders)} CSS animation(s) loop faster than 3 cycles per second "
+                "— may trigger photosensitive seizures."
+            ),
+            evidence=f"Fast-flashing animations: {sample}.",
+            severity=Severity.CRITICAL,
+            why_it_matters=(
+                "Content that flashes more than 3 times in any 1-second period can trigger "
+                "seizures in users with photosensitive epilepsy. WCAG 2.3.1 is a Level A "
+                "requirement and is one of the most safety-critical accessibility criteria."
+            ),
+            remediation_steps=[
+                f"📍 WHERE TO FIX: {len(offenders)} CSS animation rule(s).",
+                "  • Slow the animation to a cycle of at least 0.33 seconds (3Hz) — usually 1s+ is safe.",
+                "  • Better: replace flashing with a steady visual change (e.g. a fade in/out over 2 seconds).",
+                "  • Always wrap motion in @media (prefers-reduced-motion: reduce) { animation: none }.",
+            ],
+            confidence_tier=ConfidenceTier.CONFIRMED,
+            confidence_label=CONFIDENCE_LABEL[EvidenceSource.DOM_DIRECT],
+            confidence_rationale="Parsed CSS animation duration vs WCAG 3Hz flash threshold.",
+            evidence_source=EvidenceSource.DOM_DIRECT,
+            location=f"{len(offenders)} CSS rule(s)",
+            remediation_id="html_three_flashes",
+            remediation_data={"animations": offenders},
+        ))
+
+    # ── Phase M5: 2.5.2 Pointer Cancellation ───────────────────────────────
+    def _rule_2_5_2_pointer_cancellation(self):
+        """WCAG 2.5.2 — Functions triggered by single-pointer activation must
+        complete on up-event (not down). Static signal: elements with
+        `onmousedown` / `ontouchstart` that appear to mutate state and have
+        no matching `onmouseup` / `onclick` cleanup.
+        """
+        if not self._html_text:
+            return
+        text = self._html_text
+        offenders: List[Dict[str, Any]] = []
+        elem_pat = re.compile(r"<([a-zA-Z][\w-]*)\b([^>]*)>", re.IGNORECASE)
+        for m in elem_pat.finditer(text):
+            tag = m.group(1).lower()
+            if tag in ('script', 'style'):
+                continue
+            attrs = m.group(2) or ''
+            attrs_l = attrs.lower()
+            has_down = ('onmousedown' in attrs_l) or ('ontouchstart' in attrs_l)
+            if not has_down:
+                continue
+            has_click_or_up = ('onclick' in attrs_l) or ('onmouseup' in attrs_l)
+            if has_click_or_up:
+                continue
+            id_match = re.search(r"\bid\s*=\s*['\"]([^'\"]+)['\"]", attrs, re.IGNORECASE)
+            offenders.append({
+                "tag": tag,
+                "id": id_match.group(1) if id_match else "",
+                "down_handler": (
+                    "ontouchstart" if "ontouchstart" in attrs_l else "onmousedown"
+                ),
+            })
+        if not offenders:
+            return
+        sample = "; ".join(
+            f"<{o['tag']}{(' id=' + o['id']) if o['id'] else ''}> ({o['down_handler']})"
+            for o in offenders[:3]
+        )
+        self.fact_sheet.confirmed_findings.append(Finding(
+            criterion_id="2.5.2",
+            criterion_name="Pointer Cancellation",
+            wcag_level="A",
+            issue=(
+                f"{len(offenders)} element(s) trigger action on pointer-down "
+                "with no matching click/up handler — user cannot abort."
+            ),
+            evidence=f"Down-only handlers: {sample}.",
+            severity=Severity.MODERATE,
+            why_it_matters=(
+                "Activating on the down-event removes the user's ability to abort by "
+                "moving their pointer off the element before releasing. Users with motor "
+                "impairments who tremor onto the wrong control cannot recover."
+            ),
+            remediation_steps=[
+                f"📍 WHERE TO FIX: {len(offenders)} element(s) with down-only handlers.",
+                "  • Move the action from `onmousedown` to `onclick` (which fires on the up-event over the same element).",
+                "  • For touch, prefer `onclick` over `ontouchstart`; modern browsers handle taps correctly.",
+                "  • If you must use down-event for performance (e.g. piano-key apps), document the exception and provide a 'cancel before release' affordance.",
+            ],
+            confidence_tier=ConfidenceTier.CONFIRMED,
+            confidence_label=CONFIDENCE_LABEL[EvidenceSource.DOM_DIRECT],
+            confidence_rationale="Parsed pointer-down handler attributes from source HTML; flagged when no companion click/up handler is present.",
+            evidence_source=EvidenceSource.DOM_DIRECT,
+            location=f"{len(offenders)} element(s)",
+            remediation_id="html_pointer_cancellation",
+            remediation_data={"elements": offenders},
+        ))
+
+    # ── Phase M6: 2.5.4 Motion Actuation ───────────────────────────────────
+    def _rule_2_5_4_motion_actuation(self):
+        """WCAG 2.5.4 — Functionality operated by device motion or user motion
+        can also be operated by UI components, and the motion can be disabled.
+        Signal: any addEventListener on devicemotion / deviceorientation /
+        shake events.
+        """
+        if not self._html_text:
+            return
+        text = self._html_text
+        offenders: List[Dict[str, Any]] = []
+        events = [
+            'devicemotion', 'deviceorientation',
+            'compassneedscalibration', 'orientationchange',
+        ]
+        for ev in events:
+            pat = re.compile(
+                rf"addEventListener\s*\(\s*['\"]{ev}['\"]",
+                re.IGNORECASE,
+            )
+            count = len(pat.findall(text))
+            if count > 0:
+                offenders.append({"event": ev, "count": count})
+        if not offenders:
+            return
+        sample = "; ".join(f"{o['event']} (×{o['count']})" for o in offenders)
+        self.fact_sheet.confirmed_findings.append(Finding(
+            criterion_id="2.5.4",
+            criterion_name="Motion Actuation",
+            wcag_level="A",
+            issue=(
+                f"{len(offenders)} motion-event listener(s) detected; ensure the "
+                "feature is also reachable via standard UI controls and can be disabled."
+            ),
+            evidence=f"Motion handlers: {sample}.",
+            severity=Severity.MODERATE,
+            why_it_matters=(
+                "Features triggered by tilt, shake, or device orientation are unusable by "
+                "people who mount their device in a fixed position (e.g. wheelchair tray, "
+                "tripod), have tremor, or have limited motor control. WCAG 2.5.4 requires "
+                "an equivalent button/menu path AND a way to disable motion triggers."
+            ),
+            remediation_steps=[
+                f"📍 WHERE TO FIX: {len(offenders)} motion event listener(s) in your JS.",
+                "  • Provide a visible button or menu that performs the same action as the motion gesture.",
+                "  • Add a user-accessible setting to disable motion triggers (Settings → Accessibility → Disable shake/tilt).",
+                "  • Confirm the feature still works when window.DeviceMotionEvent is unsupported.",
+            ],
+            confidence_tier=ConfidenceTier.CONFIRMED,
+            confidence_label=CONFIDENCE_LABEL[EvidenceSource.DOM_DIRECT],
+            confidence_rationale="Detected addEventListener calls for device-motion events in the source HTML/JS.",
+            evidence_source=EvidenceSource.DOM_DIRECT,
+            location=f"{len(offenders)} event type(s)",
+            remediation_id="html_motion_actuation",
+            remediation_data={"events": offenders},
+        ))
+
+    # ── Phase M7: 3.2.6 Consistent Help (WCAG 2.2 Level A) ─────────────────
+    def _rule_3_2_6_consistent_help(self):
+        """WCAG 2.2 — 3.2.6 Consistent Help (A). If a page provides a help
+        mechanism, it should be in the same relative order across pages.
+        Single-page check: only fire when the page looks like an *application*
+        (has a <form> with input controls) but has zero help mechanisms.
+        Static demo / marketing pages are not flagged.
+        """
+        if not self._html_text:
+            return
+        text = self._html_text
+        text_l = text.lower()
+
+        # Only consider pages that contain a form with inputs — i.e. the user
+        # is being asked to do something where help would matter.
+        has_form_with_inputs = bool(
+            re.search(r"<form\b", text_l) and re.search(r"<(?:input|select|textarea)\b", text_l)
+        )
+        if not has_form_with_inputs:
+            return
+
+        signals = [
+            r"\bhelp\b", r"\bcontact\b", r"\bsupport\b",
+            r"\bfaq\b", r"\bchat\b",
+            r"mailto:", r"tel:",
+        ]
+        if any(re.search(s, text_l) for s in signals):
+            return  # at least one help mechanism present — no finding
+
+        self.fact_sheet.possible_findings.append(Finding(
+            criterion_id="3.2.6",
+            criterion_name="Consistent Help",
+            wcag_level="A",
+            issue="Page has a form but no detectable help mechanism (no contact, help link, FAQ, chat, mailto, or tel link).",
+            evidence=None,
+            severity=Severity.MODERATE,
+            why_it_matters=(
+                "WCAG 2.2 (3.2.6) requires that if a help mechanism is offered, it appears "
+                "consistently across pages. The simplest failure is offering no help at all "
+                "on a transactional page — users with cognitive disabilities, low literacy, "
+                "or who are unfamiliar with the site cannot recover when something goes wrong."
+            ),
+            remediation_steps=[
+                "📍 WHERE TO FIX: Page-level layout (header, footer, or persistent sidebar).",
+                "  • Add a 'Help' or 'Contact' link to the site header or footer of every page that contains a form.",
+                "  • Acceptable mechanisms include: contact email (mailto:), phone (tel:), live chat, FAQ link, support form.",
+                "  • Place the link in the same relative position on every page (header or footer).",
+            ],
+            confidence_tier=ConfidenceTier.POSSIBLE,
+            confidence_label="medium",
+            confidence_rationale="Single-page heuristic — page has a form but zero help signals. Cross-page consistency requires Tier-2 crawler.",
+            evidence_source=EvidenceSource.DOM_DIRECT,
+            location="Page-level",
+            remediation_id="html_consistent_help",
+            remediation_data={"checked_signals": signals},
+        ))
+
+    # ── Phase M8: 3.3.7 Redundant Entry (WCAG 2.2 Level A) ─────────────────
+    def _rule_3_3_7_redundant_entry(self):
+        """WCAG 2.2 — 3.3.7 Redundant Entry (A). Information previously entered
+        by or provided to the user that is required to be entered again in the
+        same process is either auto-populated or available for the user to
+        select. Signal: multiple inputs of the same `type=email` or `type=tel`
+        on the same page (suggesting the user is being asked to retype).
+        """
+        if not self._html_text:
+            return
+        text = self._html_text
+        offenders: List[Dict[str, Any]] = []
+        # Find all input types of interest.
+        for input_type in ('email', 'tel', 'url', 'password'):
+            pat = re.compile(
+                rf"<input\b[^>]*\btype\s*=\s*['\"]{input_type}['\"][^>]*>",
+                re.IGNORECASE,
+            )
+            matches = pat.findall(text)
+            if len(matches) <= 1:
+                continue
+            # password is fine to repeat for confirmation; flag only if >2.
+            if input_type == 'password' and len(matches) <= 2:
+                continue
+            # Check whether autocomplete attributes are present on each.
+            has_autocomplete = sum(
+                1 for m in matches
+                if re.search(r"\bautocomplete\s*=\s*['\"]\S+['\"]", m, re.IGNORECASE)
+            )
+            if has_autocomplete >= len(matches):
+                continue  # all have autocomplete hints — browser/OS can auto-fill
+            offenders.append({
+                "input_type": input_type,
+                "count": len(matches),
+                "with_autocomplete": has_autocomplete,
+            })
+        if not offenders:
+            return
+        sample = "; ".join(
+            f"{o['count']}× type='{o['input_type']}' "
+            f"({o['with_autocomplete']} have autocomplete)"
+            for o in offenders
+        )
+        self.fact_sheet.possible_findings.append(Finding(
+            criterion_id="3.3.7",
+            criterion_name="Redundant Entry",
+            wcag_level="A",
+            issue=(
+                f"Multiple identical input types on the page suggest the user is asked "
+                "to re-enter information without autofill support."
+            ),
+            evidence=f"Repeated input types: {sample}.",
+            severity=Severity.MODERATE,
+            why_it_matters=(
+                "WCAG 2.2 (3.3.7) requires that information previously entered in the same "
+                "process not be required again. Users with cognitive disabilities or motor "
+                "impairments lose work and time when asked to retype email, phone, or "
+                "address fields they already provided."
+            ),
+            remediation_steps=[
+                f"📍 WHERE TO FIX: Forms that repeat the same input types.",
+                "  • Add autocomplete tokens to every repeated field (autocomplete='email', 'tel', etc.) so the browser auto-fills.",
+                "  • Pre-populate fields server-side from the user's profile or earlier step.",
+                "  • Or offer a 'Same as above' checkbox to copy values from a prior section.",
+            ],
+            confidence_tier=ConfidenceTier.POSSIBLE,
+            confidence_label="medium",
+            confidence_rationale="Heuristic: repeated input types may be confirmation fields, two parties on one form, etc. — confirm with the workflow owner.",
+            evidence_source=EvidenceSource.DOM_DIRECT,
+            location=f"{len(offenders)} input-type group(s)",
+            remediation_id="html_redundant_entry",
+            remediation_data={"groups": offenders},
+        ))
 
     # ── Phase L: 1.4.13 Content on Hover or Focus (action harness) ──────────
     def _rule_1_4_13_content_on_hover_or_focus(self, actions: Dict[str, Any]):
