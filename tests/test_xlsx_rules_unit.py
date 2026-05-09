@@ -250,7 +250,9 @@ class TestRule242WorkbookTitle(XLSXAnalyzerTestBase):
         """✓ Workbook with title property should pass."""
         wb = Workbook()
         ws = wb.active
-        ws.title = "Sheet1"
+        # Use a descriptive sheet name to avoid Phase M-refinements R1
+        # (xlsx_generic_sheet_names) firing under 2.4.2.
+        ws.title = "Revenue"
         ws["A1"] = "Data"
         wb.properties.title = "Accessibility Workbook"
         output = BytesIO()

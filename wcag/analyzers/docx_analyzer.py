@@ -565,14 +565,10 @@ class DocxAnalyzer:
             remediation_data={"tables": offenders, "body_width_dxa": body_width},
         ))
 
-    def _rule_1_4_10_fixed_width_tables(self):
-        """WCAG 1.4.10 Reflow — DOCX tables with fixed absolute width
-        (`w:tblW type='dxa'`) wider than the page body force horizontal
-        scrolling at narrow viewports / on print, breaking reflow. Strict.
-
-        DXA = twentieths of a point. 1 inch = 1440 dxa. Default Letter body
-        width is ~6.5" usable = 9360 dxa. We use a conservative 9000 dxa
-        threshold; tables wider than that on Letter break body text reflow.
+    def _rule_1_3_1_table_header_marking(self):
+        """WCAG 1.3.1 (refinement) — DOCX tables whose first row is NOT marked
+        as a header row (no <w:tblHeader/> in the row's <w:trPr>) lose
+        programmatic header semantics. Strict.
         """
         try:
             content = self.zip.read('word/document.xml')
@@ -583,78 +579,68 @@ class DocxAnalyzer:
         except etree.XMLSyntaxError:
             return
 
-        # Page body width: pgSz - margins (left+right). Fall back to 9000 dxa
-        # if we cannot resolve sectPr.
-        body_width = 9000
-        try:
-            sectPr = root.find(f'.//{{{W}}}sectPr')
-            if sectPr is not None:
-                pgSz = sectPr.find(f'{{{W}}}pgSz')
-                pgMar = sectPr.find(f'{{{W}}}pgMar')
-                if pgSz is not None and pgMar is not None:
-                    page_w = int(pgSz.get(f'{{{W}}}w') or 12240)
-                    left = int(pgMar.get(f'{{{W}}}left') or 1440)
-                    right = int(pgMar.get(f'{{{W}}}right') or 1440)
-                    body_width = max(1, page_w - left - right)
-        except (ValueError, TypeError):
-            pass
-
         offenders = []
+        tbl_index = 0
         for tbl in root.findall(f'.//{{{W}}}tbl'):
-            tblW = tbl.find(f'{{{W}}}tblPr/{{{W}}}tblW')
-            if tblW is None:
+            tbl_index += 1
+            rows = tbl.findall(f'{{{W}}}tr')
+            if len(rows) < 2:
+                continue  # Single-row tables aren't really data tables
+            first_row = rows[0]
+            trPr = first_row.find(f'{{{W}}}trPr')
+            has_header_marker = (
+                trPr is not None
+                and trPr.find(f'{{{W}}}tblHeader') is not None
+            )
+            if has_header_marker:
                 continue
-            w_type = tblW.get(f'{{{W}}}type')
-            w_val = tblW.get(f'{{{W}}}w')
-            if w_type != 'dxa' or not w_val:
-                continue
-            try:
-                width = int(w_val)
-            except ValueError:
-                continue
-            if width > body_width:
-                offenders.append({
-                    "width_dxa": width,
-                    "width_inches": round(width / 1440.0, 2),
-                    "body_width_dxa": body_width,
-                    "body_width_inches": round(body_width / 1440.0, 2),
-                })
+            # Estimate first-row text for evidence (cap to 80 chars)
+            cells = first_row.findall(f'{{{W}}}tc')
+            sample = ' | '.join(
+                ''.join(t.text or '' for t in c.findall(f'.//{{{W}}}t'))[:20]
+                for c in cells[:4]
+            )[:80]
+            offenders.append({
+                "table_index": tbl_index,
+                "row_count": len(rows),
+                "first_row_sample": sample or '(empty)',
+            })
         if not offenders:
             return
-        worst = max(o["width_inches"] for o in offenders)
-        sample = "; ".join(
-            f"table {o['width_inches']}\" wide vs body {o['body_width_inches']}\""
+        sample_str = "; ".join(
+            f"table {o['table_index']} ({o['row_count']} rows): \"{o['first_row_sample']}\""
             for o in offenders[:3]
         )
         self.fact_sheet.confirmed_findings.append(Finding(
-            criterion_id="1.4.10",
-            criterion_name="Reflow",
-            wcag_level="AA",
+            criterion_id="1.3.1",
+            criterion_name="Info and Relationships",
+            wcag_level="A",
             issue=(
-                f"{len(offenders)} table(s) have fixed widths exceeding the page "
-                f"body (worst: {worst}\" wide), preventing reflow at narrow widths."
+                f"{len(offenders)} table(s) have no header row marking — first row is "
+                "treated as data by assistive tech, losing column context."
             ),
-            evidence=f"Fixed-width tables wider than body: {sample}.",
-            severity=Severity.MODERATE,
+            evidence=f"Tables without <w:tblHeader/>: {sample_str}.",
+            severity=Severity.SERIOUS,
             why_it_matters=(
-                "WCAG 1.4.10 requires content to reflow at 320 CSS pixel widths without "
-                "horizontal scrolling. DOCX tables sized in absolute dxa do not shrink — "
-                "users on small screens, in narrow reading panes, or zoomed in to 400% "
-                "must scroll horizontally to reach all data, losing context."
+                "When a DOCX table's first row is not marked as a header (via the "
+                "<w:tblHeader/> element on its <w:trPr>), screen readers cannot announce "
+                "column headers as the user moves cell-to-cell. Sighted users also lose "
+                "headers across page breaks. WCAG 1.3.1 requires header relationships "
+                "to be programmatically determinable."
             ),
             remediation_steps=[
-                f"📍 WHERE TO FIX: {len(offenders)} table(s) with absolute (dxa) widths.",
-                "  • Open Table Properties → Table tab → set Preferred width to 100% (or Auto).",
-                "  • In the underlying XML this changes <w:tblW w:type='dxa'> to type='pct' (or removes it).",
-                "  • For complex layout tables, split into two narrower tables stacked vertically.",
+                f"📍 WHERE TO FIX: {len(offenders)} table(s) in the document.",
+                "  • Click in the header row → Table Layout → Properties → Row tab → check 'Repeat as header row at the top of each page'.",
+                "  • This sets <w:tblHeader/> in the underlying XML and exposes the row to AT as a header.",
+                "  • Verify by checking Print Preview — the header row should repeat on each page.",
             ],
             confidence_tier=ConfidenceTier.CONFIRMED,
             confidence_label="high",
-            confidence_rationale=f"Compared each table's <w:tblW> dxa value against computed body width ({body_width} dxa).",
+            confidence_rationale="Iterated all <w:tbl> elements; checked first <w:tr>/<w:trPr>/<w:tblHeader> directly in document.xml.",
             evidence_source=EvidenceSource.XML_DIRECT,
             location=f"{len(offenders)} table(s)",
-            remediation_id="docx_fixed_width_tables",
-            remediation_data={"tables": offenders, "body_width_dxa": body_width},
+            remediation_id="docx_table_header_marking",
+            remediation_data={"tables": offenders},
         ))
 
     def _rule_1_1_1_images(self):

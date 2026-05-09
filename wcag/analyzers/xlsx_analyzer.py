@@ -318,10 +318,16 @@ class XlsxAnalyzer:
         check) but freeze_panes is empty/Top-left. Fires only when the sheet
         has > 20 data rows so we don't nag tiny tables.
         """
-        # Heuristic: sheet has at least 20 rows of content AND row 1 looks like
-        # a header (Phase A's _rule_1_3_1_header_row already validated this
-        # implicitly; here we just check size and frozen state).
-        if ws.max_row is None or ws.max_row < 20:
+        # Count rows with at least one non-empty cell. Don't rely on
+        # `ws.max_row` / `ws.calculate_dimension()` — earlier rules may have
+        # accessed empty cells, which expands those bounds.
+        content_rows = 0
+        for row in ws.iter_rows(values_only=True):
+            if any(c is not None and (not isinstance(c, str) or c.strip()) for c in row):
+                content_rows += 1
+                if content_rows >= 20:
+                    break
+        if content_rows < 20:
             return
         # Only act on sheets with text in row 1 — likely a header.
         first_row_has_text = any(
@@ -345,10 +351,10 @@ class XlsxAnalyzer:
             criterion_name="Info and Relationships",
             wcag_level="A",
             issue=(
-                f"{loc} has {ws.max_row} rows but the header row is not frozen — "
+                f"{loc} has at least 20 rows of data but the header row is not frozen — "
                 "headers disappear when the user scrolls."
             ),
-            evidence=f"freeze_panes={ws.freeze_panes!r}; max_row={ws.max_row}.",
+            evidence=f"freeze_panes={ws.freeze_panes!r}; content_rows>=20.",
             severity=Severity.MODERATE,
             why_it_matters=(
                 "When a data table is taller than the visible area and the header row is "
@@ -370,7 +376,7 @@ class XlsxAnalyzer:
             evidence_source=EvidenceSource.XML_DIRECT,
             location=loc,
             remediation_id=f"xlsx_unfrozen_header_{ws.title[:20]}",
-            remediation_data={"sheet": ws.title, "freeze_panes": str(ws.freeze_panes), "max_row": ws.max_row},
+            remediation_data={"sheet": ws.title, "freeze_panes": str(ws.freeze_panes)},
         ))
 
     # ── 2.4.2 Page Titled ────────────────────────────────────────────────────

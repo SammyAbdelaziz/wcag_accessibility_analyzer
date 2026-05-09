@@ -399,6 +399,7 @@ class PptxAnalyzer:
                 self._rule_3_1_2_language_of_parts(sf, loc_prefix, slide_num)
                 self._rule_1_4_11_non_text_contrast(sf, loc_prefix, slide_num)
                 self._rule_4_1_2_actionable_shape_names(sf, loc_prefix, slide_num)  # Phase E
+                self._rule_4_1_2_generic_picture_names(sf, loc_prefix, slide_num)  # Phase M-refinements R4
         self._rule_2_4_2_presentation_title()
         self._rule_1_1_1_background_possible()
         self._rule_2_4_6_slide_title_quality()  # Phase A
@@ -1892,3 +1893,84 @@ class PptxAnalyzer:
             location=loc,
             remediation_id=f"pptx_actionable_names_{slide_num}",
         ))
+
+    def _rule_4_1_2_generic_picture_names(self, slide_file: str, loc: str, slide_num: int):
+        """WCAG 4.1.2 (refinement) — picture / image shapes whose `cNvPr/@name`
+        is a default placeholder ("Picture 1", "Image 3"). The Selection Pane
+        and screen-reader shape list both expose this name; defaults give users
+        no idea what shape is selected. POSSIBLE: descr/alt-text usually wins
+        for AT, but the Selection Pane name still matters for editors with AT.
+        """
+        try:
+            slide_xml = self.zip.read(slide_file)
+        except Exception:
+            return
+        try:
+            root = etree.fromstring(slide_xml)
+        except Exception:
+            return
+
+        import re as _re
+        generic_pat = _re.compile(
+            r"^(?:Picture|Image|Photo|Graphic|Bild|Imagen|Image)\s*\d+$",
+            _re.IGNORECASE,
+        )
+        offenders: List[str] = []
+        # Picture shapes are <p:pic> elements
+        for pic in root.iter(f'{{{P}}}pic'):
+            nvPicPr = pic.find(f'{{{P}}}nvPicPr')
+            if nvPicPr is None:
+                continue
+            cNvPr = nvPicPr.find(f'{{{P}}}cNvPr')
+            if cNvPr is None:
+                continue
+            if _is_decorative(cNvPr):
+                continue
+            name = (cNvPr.get('name') or '').strip()
+            if not generic_pat.match(name):
+                continue
+            shape_id = cNvPr.get('id', '?')
+            offenders.append(f"{name} (id={shape_id})")
+
+        if not offenders:
+            return
+
+        sample = ', '.join(offenders[:5])
+        if len(offenders) > 5:
+            sample += f", and {len(offenders) - 5} more"
+
+        self.fact_sheet.possible_findings.append(Finding(
+            criterion_id="4.1.2",
+            criterion_name="Name, Role, Value",
+            wcag_level="A",
+            issue=(
+                f"{len(offenders)} picture(s) on {loc.lower()} use default placeholder "
+                "names (e.g. 'Picture 1') in the Selection Pane."
+            ),
+            evidence=f"Picture shapes with default cNvPr@name: {sample}.",
+            severity=Severity.MINOR,
+            why_it_matters=(
+                "PowerPoint's Selection Pane and the macOS / Windows narrator's shape list "
+                "both expose `cNvPr@name`. When every picture is 'Picture 1', 'Picture 2', "
+                "users with assistive tech who edit the deck cannot distinguish shapes by "
+                "name. Renaming improves the authoring experience and downstream AT "
+                "behavior on platforms that prefer @name over @descr."
+            ),
+            remediation_steps=[
+                f"📍 WHERE TO FIX: {loc} — pictures: {sample}.",
+                "  • Open the Selection Pane (Home → Arrange → Selection Pane).",
+                "  • Double-click each name and type a short, content-aware label "
+                "(e.g. 'TeamLogo', 'RevenueChart').",
+                "  • This is independent of alt text — both can (and should) coexist.",
+            ],
+            confidence_tier=ConfidenceTier.POSSIBLE,
+            confidence_label="medium",
+            confidence_rationale=(
+                "cNvPr@name read directly from the slide XML; defaults are language-aware "
+                "but uncommon in non-English deployments — flagged as POSSIBLE."
+            ),
+            evidence_source=EvidenceSource.XML_DIRECT,
+            location=loc,
+            remediation_id=f"pptx_generic_picture_names_{slide_num}",
+        ))
+

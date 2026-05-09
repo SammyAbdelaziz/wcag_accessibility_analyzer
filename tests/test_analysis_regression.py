@@ -163,10 +163,12 @@ class AnalyzerRegressionTests(unittest.TestCase):
         # Master/layout images present in this fixture — advisory fires with
         # a real remediation_id (pptx_master_images_review) rather than a
         # blanket criterion-only signal.
+        # Phase M-refinements R4: 'pptx_generic_picture_names_*' fires
+        # because the fixture's pictures use default 'Picture 1' shape names.
         self.assertEqual(
             {"alt_text_1_3", "contrast_1", "list_levels_1_31",
              "pptx_master_images_review", "presentation_doc_title",
-             "slide_title_1"},
+             "slide_title_1", "pptx_generic_picture_names_1"},
             finding_keys(fact_sheet),
         )
 
