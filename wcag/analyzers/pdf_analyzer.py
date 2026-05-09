@@ -396,6 +396,7 @@ class PdfAnalyzer:
         self._rule_3_1_2_language_parts()
         self._rule_2_4_3_focus_order()  # Phase A: /Tabs entry check on pages with annotations
         self._rule_1_3_2_reading_order()  # Phase D: structure tree sparsity vs page count
+        self._rule_1_3_5_input_purpose()  # Phase K
 
     # ── 1.3.1 Info and Relationships ─────────────────────────────────────────
 
@@ -1412,4 +1413,131 @@ class PdfAnalyzer:
                 "page_count": page_count,
                 "first_child_type": first_child_type,
             },
+        ))
+
+    # WCAG 2.1 autocomplete tokens (subset most relevant to PDF form fields)
+    _AUTOCOMPLETE_TOKENS = {
+        'name', 'given-name', 'family-name', 'honorific-prefix', 'additional-name',
+        'honorific-suffix', 'nickname',
+        'email', 'username', 'new-password', 'current-password',
+        'organization-title', 'organization',
+        'street-address', 'address-line1', 'address-line2', 'address-line3',
+        'address-level1', 'address-level2', 'address-level3', 'address-level4',
+        'country', 'country-name', 'postal-code',
+        'cc-name', 'cc-given-name', 'cc-family-name', 'cc-number',
+        'cc-exp', 'cc-exp-month', 'cc-exp-year', 'cc-csc', 'cc-type',
+        'transaction-currency', 'transaction-amount',
+        'language', 'bday', 'bday-day', 'bday-month', 'bday-year',
+        'sex', 'tel', 'tel-country-code', 'tel-national', 'tel-area-code',
+        'tel-local', 'tel-extension',
+        'url', 'photo',
+    }
+
+    # Common substring hints — when a field label/name *suggests* one of these
+    # purposes but the name doesn't use the canonical token.
+    _PURPOSE_HINTS = {
+        'email': 'email',
+        'phone': 'tel',
+        'telephone': 'tel',
+        'mobile': 'tel',
+        'fax': 'tel',
+        'firstname': 'given-name',
+        'first_name': 'given-name',
+        'first name': 'given-name',
+        'lastname': 'family-name',
+        'last_name': 'family-name',
+        'last name': 'family-name',
+        'surname': 'family-name',
+        'fullname': 'name',
+        'full name': 'name',
+        'address': 'street-address',
+        'street': 'address-line1',
+        'city': 'address-level2',
+        'state': 'address-level1',
+        'province': 'address-level1',
+        'zip': 'postal-code',
+        'zipcode': 'postal-code',
+        'postal': 'postal-code',
+        'country': 'country',
+        'birthday': 'bday',
+        'dob': 'bday',
+        'date of birth': 'bday',
+        'creditcard': 'cc-number',
+        'credit card': 'cc-number',
+        'cardnumber': 'cc-number',
+        'cvv': 'cc-csc',
+        'cvc': 'cc-csc',
+    }
+
+    def _rule_1_3_5_input_purpose(self):
+        """WCAG 1.3.5 Identify Input Purpose (AA) — for fields collecting common
+        user-info, the field name should match one of the WCAG-defined input
+        purpose tokens so AT can offer autofill / personalisation. Possible
+        (because PDF form fields don't have a true autocomplete attribute, we
+        infer from /T and /TU)."""
+        fields = self._collect_form_fields()
+        if not fields:
+            return
+        offenders: List[Dict] = []
+        for f in fields:
+            name = (f.get('field_name') or '').strip().lower()
+            label = (f.get('label') or '').strip().lower() if f.get('label') else ''
+            haystack = f"{name} {label}".strip()
+            if not haystack:
+                continue
+            # Already canonical?
+            tokens = set(re.split(r'[\s_\-]+', haystack))
+            if tokens & self._AUTOCOMPLETE_TOKENS:
+                continue
+            # Look for hint substrings.
+            for hint, suggested in self._PURPOSE_HINTS.items():
+                if hint in haystack:
+                    offenders.append({
+                        "field_name": f.get('field_name'),
+                        "label": f.get('label'),
+                        "page": f.get('page'),
+                        "detected_purpose": hint,
+                        "suggested_token": suggested,
+                    })
+                    break
+        if not offenders:
+            return
+        sample = "; ".join(
+            f"'{o['field_name']}' (suggest autocomplete='{o['suggested_token']}')"
+            for o in offenders[:3]
+        )
+        self.fact_sheet.possible_findings.append(Finding(
+            criterion_id="1.3.5",
+            criterion_name="Identify Input Purpose",
+            wcag_level="AA",
+            issue=(
+                f"{len(offenders)} form field(s) likely collect a common user "
+                "input purpose but the field name doesn't use a WCAG autocomplete token."
+            ),
+            evidence=f"Fields needing input-purpose mapping: {sample}.",
+            severity=Severity.MODERATE,
+            why_it_matters=(
+                "WCAG 1.3.5 requires that fields collecting personal information "
+                "(name, email, address, phone, payment info) be programmatically "
+                "identifiable so assistive technology and the user's own personal-data "
+                "store can offer autofill, custom symbols, or simplified labels. "
+                "PDF AcroForm fields don't carry the HTML autocomplete attribute, so "
+                "naming the field with a recognisable token is the practical signal."
+            ),
+            remediation_steps=[
+                f"📍 WHERE TO FIX: {len(offenders)} form field(s) across the PDF.",
+                "  • Acrobat Pro: Prepare Form → select field → Field Properties → General → set Name to a WCAG autocomplete token.",
+                "  • Recommended: re-export from the source (Word, InDesign) using descriptive field names like 'email', 'tel', 'given-name'.",
+                "  • Where business naming conflicts (e.g. 'cust_email_1'), add a /TU tooltip whose text contains the canonical token.",
+            ],
+            confidence_tier=ConfidenceTier.POSSIBLE,
+            confidence_label="medium",
+            confidence_rationale=(
+                "Inferred from substring hints in /T (field name) and /TU (tooltip). "
+                "True intent confirmation requires the form designer."
+            ),
+            evidence_source=EvidenceSource.XML_INFERRED,
+            location=f"{len(offenders)} form field(s)",
+            remediation_id="pdf_input_purpose",
+            remediation_data={"fields": offenders},
         ))

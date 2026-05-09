@@ -1,0 +1,253 @@
+# WCAG Analyzer Corpus Expectation Manifest
+# This manifest documents expected findings for each fixture family in the test corpus.
+# Used as the evaluation baseline for analyzer quality and regression testing.
+# Last Updated: 2026-05-06
+
+fixtures:
+  docx_invalid_missing_alt_and_labels:
+    description: "DOCX files with missing document title/language; may have missing alt text on images if images exist in document"
+    files:
+      - "09966a23-docx_invalid_missing_alt_and_labels.docx"
+      - "0c901f8a-docx_invalid_missing_alt_and_labels.docx"
+      - "2b65273d-docx_invalid_missing_alt_and_labels.docx"
+      - "3c7e3fab-docx_invalid_missing_alt_and_labels.docx"
+      - "40e3676c-docx_invalid_missing_alt_and_labels.docx"
+      - "4101d25b-docx_invalid_missing_alt_and_labels.docx"
+      - "461eea11-docx_invalid_missing_alt_and_labels.docx"
+      - "5923c715-docx_invalid_missing_alt_and_labels.docx"
+      - "5bf96d20-docx_invalid_missing_alt_and_labels.docx"
+      - "7e1f963c-docx_invalid_missing_alt_and_labels.docx"
+      - "b5e45e47-docx_invalid_missing_alt_and_labels.docx"
+      - "ca78e615-docx_invalid_missing_alt_and_labels.docx"
+    count: 12
+    expected_findings:
+      confirmed:
+        - doc_title: "Document missing title property (remediation for 2.4.2)"
+        - doc_language: "Document missing language declaration (remediation for 3.1.1)"
+        - img_alt_0: "Missing or empty alt text on images (remediation ID for 1.1.1) [if images present]"
+      possible:
+        - false_headings: "Text that looks like headings but uses Normal style (heuristic)"
+        - hyperlink_text: "Hyperlinks with generic or missing link text"
+    confidence_tier:
+      - "CONFIRMED: doc_title, doc_language (100% of variants), img_alt_0 (only if images present)"
+      - "POSSIBLE: false_headings (text pattern matching), hyperlink_text (heuristic)"
+    note: "All variants have at least doc_title + doc_language; img_alt_0 only appears in variants that contain images"
+
+  docx_mixed_quality_controls:
+    description: "DOCX files with varied accessibility issues: some have title/language, some missing; some have alt text, others don't; includes heading-like bold text"
+    files:
+      - "04906208-docx_mixed_quality_controls.docx"
+      - "30bdc162-docx_mixed_quality_controls.docx"
+      - "5576cc66-docx_mixed_quality_controls.docx"
+      - "5f242b7e-docx_mixed_quality_controls.docx"
+      - "6aa76793-docx_mixed_quality_controls.docx"
+      - "82edc55a-docx_mixed_quality_controls.docx"
+      - "84181631-docx_mixed_quality_controls.docx"
+      - "8a48e864-docx_mixed_quality_controls.docx"
+      - "ea169fcc-docx_mixed_quality_controls.docx"
+      - "f0371ca3-docx_mixed_quality_controls.docx"
+      - "f8a4aa8a-docx_mixed_quality_controls.docx"
+    count: 11
+    expected_findings:
+      confirmed:
+        - doc_title: "Document missing title (always expected in this family)"
+        - doc_language: "Document missing language (always expected in this family)"
+      possible:
+        - false_headings: "Bold text styled as Normal (high incidence in this family)"
+        - img_alt_0: "May have missing alt on images (variable across variants)"
+    confidence_tier:
+      - "CONFIRMED: doc_title, doc_language (100% of family)"
+      - "POSSIBLE: false_headings (heuristic, >70% of variants)"
+    note: "Variants within this family show stable finding sets; all variants detect same confirmed findings"
+
+  pptx_invalid_structure_and_descriptions:
+    description: "PPTX files with missing alt text on shapes, missing slide titles, missing presentation title"
+    files:
+      - "37dc53b1-pptx_invalid_structure_and_descriptions.pptx"
+      - "3ac07e25-pptx_invalid_structure_and_descriptions.pptx"
+      - "4dda39e0-pptx_invalid_structure_and_descriptions.pptx"
+      - "4eb832e4-pptx_invalid_structure_and_descriptions.pptx"
+      - "56321237-pptx_invalid_structure_and_descriptions.pptx"
+      - "8ff68ee9-pptx_invalid_structure_and_descriptions.pptx"
+      - "a539d28f-pptx_invalid_structure_and_descriptions.pptx"
+      - "c40b4b74-pptx_invalid_structure_and_descriptions.pptx"
+      - "d305aca8-pptx_invalid_structure_and_descriptions.pptx"
+      - "d8181ac7-pptx_invalid_structure_and_descriptions.pptx"
+      - "de9b940b-pptx_invalid_structure_and_descriptions.pptx"
+    count: 11
+    expected_findings:
+      confirmed:
+        - "1.1.1": "Missing alternative text for one or more shapes/images"
+        - presentation_doc_title: "Presentation missing document title (remediation)"
+        - slide_title_1: "Slide 1 missing title (remediation)"
+        - slide_title_2: "Slide 2+ missing title (remediation, may appear multiple times)"
+      possible: []
+    confidence_tier:
+      - "CONFIRMED: 1.1.1, presentation_doc_title, slide_title_1, slide_title_2+ (direct XML on core structure)"
+    note: "Variants within this family show stable sets of findings; presentation_doc_title always present"
+
+  docx_disability_sample:
+    description: "Rich DOCX with real accessibility issues including missing contrast, missing alt, language issues, styled-as-heading text"
+    files:
+      - "0e37b332-Sample_Doc_for_Agent_Testing_-_Disability_Inclusion.docx"
+      - "d4991cb0-Sample_Doc_for_Agent_Testing_-_Disability_Inclusion.docx"
+    count: 2
+    expected_findings:
+      confirmed:
+        - doc_title: "Missing or incomplete document title"
+        - doc_language: "Missing document language"
+        - img_alt_0: "Image(s) with missing or empty alt text"
+        - docx_contrast: "Text with insufficient contrast (resolvable by color analysis)"
+      possible:
+        - false_headings: "Styled heading-like text detected"
+    confidence_tier:
+      - "CONFIRMED: doc_title, doc_language, img_alt_0 (direct XML), docx_contrast (luminance calculation)"
+      - "POSSIBLE: false_headings (style + text pattern heuristic)"
+    note: "This is a complete sample document with multiple accessibility gaps; variants should have same finding set"
+
+  pptx_slides_slide1:
+    description: "PPTX Sample Slides - Slide 1 with multiple accessibility issues"
+    files:
+      - "15903d60-SampleSlides_Slide1.pptx"
+    count: 1
+    expected_findings:
+      confirmed:
+        - alt_text_1_3: "Missing alt text on shape/image (1.1.1 remediation variant)"
+        - contrast_1: "Insufficient text contrast (1.4.3 remediation variant)"
+        - list_levels_1_31: "List structure issue (1.3.1 remediation)"
+        - presentation_doc_title: "Presentation title missing"
+        - slide_title_1: "Slide 1 title missing"
+      possible:
+        - "1.1.1": "May have additional shape alt text findings"
+    confidence_tier:
+      - "CONFIRMED: alt_text_1_3, contrast_1, list_levels_1_31, presentation_doc_title, slide_title_1 (direct structure checks)"
+      - "POSSIBLE: 1.1.1 (criterion level when multiple shapes affected)"
+
+  pptx_slides_slide2:
+    description: "PPTX Sample Slides - Slide 2 with contrast and structure issues"
+    files:
+      - "ca52acdd-SampleSlides_Slide2.pptx"
+    count: 1
+    expected_findings:
+      confirmed:
+        - contrast_1: "Text contrast insufficient (1.4.3)"
+        - presentation_doc_title: "Presentation missing title"
+      possible:
+        - "1.1.1": "Possible alt text or image description issue"
+    confidence_tier:
+      - "CONFIRMED: contrast_1, presentation_doc_title (measurable from shape properties + presentation structure)"
+      - "POSSIBLE: 1.1.1 (heuristic shape text analysis)"
+
+  pptx_sample_slides_for_testing:
+    description: "Sample Slides for Agent Testing - general multi-slide PPTX sample"
+    files:
+      - "5dea22d2-Sample_Slides_for_Agent_Testing.pptx"
+      - "82f3b358-Sample_Slides_for_Agent_Testing.pptx"
+    count: 2
+    expected_findings:
+      confirmed:
+        - alt_text_1_3: "Missing alt text"
+        - list_levels_1_31: "Incorrect list nesting"
+        - slide_title_1: "Slide title missing"
+        - presentation_doc_title: "Presentation title missing"
+      possible:
+        - "1.1.1": "Image/shape description issues"
+    confidence_tier:
+      - "CONFIRMED: alt_text_1_3, list_levels_1_31, slide_title_1, presentation_doc_title (structure checks)"
+      - "POSSIBLE: 1.1.1 (criterion aggregation)"
+    note: "Variants should match same finding set"
+
+  docx_corrected_sample:
+    description: "Document after manual remediation; should only have metadata gaps (title/language)"
+    files:
+      - "ee2c6c4b-Corrected_Sample_Doc_for_Agent_Testing.docx"
+    count: 1
+    expected_findings:
+      confirmed:
+        - doc_title: "Title still missing (expected gap)"
+        - doc_language: "Language still missing (expected gap)"
+      possible: []
+    confidence_tier:
+      - "CONFIRMED: doc_title, doc_language only (proves analyzer filters out remediated issues)"
+    note: "This document proves that once content issues (alt, contrast, etc.) are fixed, only metadata remains; used to validate analyzer does not over-report"
+
+# Summary Statistics
+summary:
+  total_fixtures: 41
+  family_count: 7
+  confirmed_remediation_types: 15
+  possible_finding_types: 4
+  coverage_target: "80% of corpus should be covered by 15-20 regression test cases"
+  
+# Evaluation Baseline
+evaluation_baseline:
+  test_strategy: |
+    For each fixture family:
+    1. Verify at least one representative fixture detects all expected findings
+    2. Verify duplicate/variant fixtures detect same finding set
+    3. Verify confidence tier (CONFIRMED vs POSSIBLE) is correct
+    4. Verify no false positives on corrected documents
+  success_criteria:
+    - "All family representatives pass test"
+    - "All variants within family have identical finding sets"
+    - "Corrected doc has no spurious findings"
+    - "Confidence tier matches analyzer implementation"
+  
+# Finding Confidence Mapping
+confidence_mapping:
+  CONFIRMED: |
+    Direct XML inspection, measurable properties, or deterministic algorithms.
+    Examples: doc_title (XML property), doc_language (XML lang property), 
+    alt-text presence (XML subelement check), table headers (XML role attribute),
+    hyperlink text (direct text extraction), contrast (luminance calculation).
+    Target: Virtually no false negatives; false positive rate < 2%.
+    
+  POSSIBLE: |
+    Heuristic pattern matching or inference from context.
+    Examples: false_headings (bold Normal style text), mixed_language (text pattern),
+    reading_order (z-order heuristic), freeform_text (shape type inference).
+    Target: Catch ~70%+ of real issues; expect false positive rate 10-20%.
+    User should treat as "review this" not "fix this."
+
+remediation_catalog:
+  img_alt_0:
+    criterion: "1.1.1 Non-text Content (Level A)"
+    finding_type: "Image or shape missing alternative text"
+    fix: "Add alt text via Format > Alt Text (DOCX) or Selection pane > Description (PPTX)"
+    evidence_source: "Direct XML: missing or empty <wp:descr> or <a:cNvPicPr/nvPicPr> subelements"
+    
+  doc_title:
+    criterion: "2.4.2 Page Titled (Level A)"
+    finding_type: "Document missing title property"
+    fix: "Set document title in File > Properties > Title"
+    evidence_source: "Direct XML: missing or empty <dc:title> in document.xml.rels or core.xml"
+    
+  doc_language:
+    criterion: "3.1.1 Language of Page (Level A)"
+    finding_type: "Document missing or unclear language"
+    fix: "Set document language in File > Options > Language"
+    evidence_source: "Direct XML: missing or default xml:lang attribute on root element"
+    
+  docx_contrast:
+    criterion: "1.4.3 Contrast (Minimum) (Level AA)"
+    finding_type: "Text color lacks sufficient contrast against background"
+    fix: "Increase contrast ratio to at least 4.5:1 for normal text; adjust text or background color"
+    evidence_source: "RGB extraction from XML + luminance calculation; binary-search luminance adjustment"
+    
+  false_headings:
+    criterion: "1.3.1 Info and Relationships (Level A)"
+    finding_type: "Text appears to be a heading but is styled as Normal or other non-heading style"
+    fix: "Apply actual Heading style (Heading 1, Heading 2, etc.) instead of Bold + Normal"
+    evidence_source: "Heuristic: text size > 14pt + Bold + Normal style pattern matching"
+    
+  slide_title_1:
+    criterion: "1.1.1 / 2.4.2"
+    finding_type: "Slide 1 missing title"
+    fix: "Add title via the slide title placeholder or shape with role=title"
+    evidence_source: "Direct XML: missing shape with role=title in slide.xml"
+    
+  presentation_doc_title:
+    criterion: "2.4.2 Page Titled (Level A)"
+    finding_type: "Presentation missing document title"
+    fix: "Set presentation title in File > Properties > Title"
+    evidence_source: "Direct XML: missing or empty <p:cSld/p:nvGrpSpPr/p:nvPr/p:clrMapOvr> title property"

@@ -19,29 +19,18 @@ from typing import Optional
 
 from wcag.analyzers.pptx_analyzer import PptxAnalyzer
 from wcag.analyzers.docx_analyzer import DocxAnalyzer
+from wcag.analyzers.html_analyzer import HtmlAnalyzer
+from wcag.analyzers.pdf_analyzer import PdfAnalyzer
+from wcag.analyzers.xlsx_analyzer import XlsxAnalyzer
+from wcag.analyzers.ocr_analyzer import OcrAnalyzer
+from wcag.file_types import detect_type
 from wcag.remediators.pptx_remediator import PptxRemediator
 from wcag.remediators.docx_remediator import DocxRemediator
 from wcag.models import FactSheet, RemediationResult
 
 app = func.FunctionApp(http_auth_level=func.AuthLevel.ANONYMOUS)
 
-SUPPORTED_TYPES = {
-    'application/vnd.openxmlformats-officedocument.presentationml.presentation': 'pptx',
-    'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
-    'application/octet-stream': None,   # Must use filename extension
-}
-
 MAX_FILE_SIZE = 20 * 1024 * 1024  # 20 MB
-
-
-def _detect_type(filename: str, content_type: str) -> Optional[str]:
-    """Determine file type from filename extension or content-type."""
-    name = (filename or '').lower()
-    if name.endswith('.pptx'):
-        return 'pptx'
-    if name.endswith('.docx'):
-        return 'docx'
-    return SUPPORTED_TYPES.get(content_type)
 
 
 def _get_file_from_request(req: func.HttpRequest):
@@ -74,7 +63,7 @@ def _get_file_from_request(req: func.HttpRequest):
 def analyze(req: func.HttpRequest) -> func.HttpResponse:
     """
     POST /api/analyze
-    Accepts a PPTX or DOCX file and returns a WCAG fact sheet JSON.
+    Accepts a PPTX, DOCX, or HTML file and returns a WCAG fact sheet JSON.
     """
     file_bytes, filename, err = _get_file_from_request(req)
     if err:
@@ -87,20 +76,32 @@ def analyze(req: func.HttpRequest) -> func.HttpResponse:
         )
 
     content_type = req.headers.get('Content-Type', '')
-    file_type = _detect_type(filename, content_type)
+    file_type = detect_type(filename, content_type)
 
-    if file_type not in ('pptx', 'docx'):
+    if file_type not in ('pptx', 'docx', 'html', 'pdf', 'xlsx'):
         return func.HttpResponse(
-            json.dumps({"error": f"Unsupported file type. Send a .pptx or .docx file. Detected: '{filename}'"}),
+            json.dumps({"error": f"Unsupported file type. Send a .pptx, .docx, .html, .pdf, or .xlsx file. Detected: '{filename}'"}),
             status_code=415, mimetype='application/json'
         )
 
     try:
         if file_type == 'pptx':
             analyzer = PptxAnalyzer(file_bytes, filename)
-        else:
+        elif file_type == 'docx':
             analyzer = DocxAnalyzer(file_bytes, filename)
+        elif file_type == 'pdf':
+            analyzer = PdfAnalyzer(file_bytes, filename)
+        elif file_type == 'xlsx':
+            analyzer = XlsxAnalyzer(file_bytes, filename)
+        else:
+            analyzer = HtmlAnalyzer(file_bytes, filename)
         fact_sheet: FactSheet = analyzer.analyze()
+
+        # Layer 3: OCR analysis — silently skipped if LibreOffice/Tesseract absent
+        if file_type in ('pptx', 'docx'):
+            ocr = OcrAnalyzer(file_bytes, filename, fact_sheet)
+            ocr.run()
+
         return func.HttpResponse(
             json.dumps(fact_sheet.to_dict(), indent=2),
             status_code=200, mimetype='application/json'
@@ -173,7 +174,7 @@ def remediate(req: func.HttpRequest) -> func.HttpResponse:
         overrides = {}
 
     content_type = req.headers.get('Content-Type', '')
-    file_type = _detect_type(filename, content_type)
+    file_type = detect_type(filename, content_type)
 
     if file_type not in ('pptx', 'docx'):
         return func.HttpResponse(

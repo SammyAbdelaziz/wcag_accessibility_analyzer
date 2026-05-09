@@ -856,6 +856,8 @@ class HtmlAnalyzer:
         self._rule_1_4_5_inline_svg_text()
         self._rule_2_5_8_target_size_minimum()
         self._rule_3_3_8_accessible_authentication()
+        # Phase K addition
+        self._rule_2_5_7_dragging_movements()
 
     def _run_rendered_rules(self):
         if not self._html_text:
@@ -2943,6 +2945,108 @@ class HtmlAnalyzer:
             remediation_id="html_accessible_authentication",
             remediation_data={"fields": offenders},
         ))
+
+    def _rule_2_5_7_dragging_movements(self):
+        """WCAG 2.2 — 2.5.7 Dragging Movements (AA). All functionality that
+        uses a dragging movement for operation can be achieved by a single
+        pointer without dragging, unless dragging is essential.
+
+        Static signal: elements with `draggable='true'` or with both
+        `ondragstart` and `ondrop` handlers, when the document does not
+        contain any reorder/move <button> alternatives. Strict.
+        """
+        if not self._html_text:
+            return
+        text = self._html_text
+
+        # Find draggable affordances.
+        drag_pat = re.compile(
+            r"<([a-zA-Z][\w-]*)\b([^>]*)>",
+            re.IGNORECASE,
+        )
+        offenders: List[Dict[str, Any]] = []
+        for m in drag_pat.finditer(text):
+            tag = m.group(1).lower()
+            if tag in ('script', 'style'):
+                continue
+            attrs = m.group(2) or ''
+            attrs_l = attrs.lower()
+            is_draggable = bool(
+                re.search(r"\bdraggable\s*=\s*['\"]?true['\"]?", attrs_l)
+            )
+            has_handlers = (
+                'ondragstart' in attrs_l
+                and ('ondrop' in attrs_l or 'ondragover' in attrs_l)
+            )
+            if not (is_draggable or has_handlers):
+                continue
+            id_match = re.search(r"\bid\s*=\s*['\"]([^'\"]+)['\"]", attrs, re.IGNORECASE)
+            class_match = re.search(r"\bclass\s*=\s*['\"]([^'\"]+)['\"]", attrs, re.IGNORECASE)
+            offenders.append({
+                "tag": tag,
+                "id": id_match.group(1) if id_match else "",
+                "class": (class_match.group(1) if class_match else "")[:60],
+                "draggable_attr": is_draggable,
+                "drag_handlers": [
+                    a for a in ('ondragstart', 'ondragover', 'ondrop') if a in attrs_l
+                ],
+            })
+
+        if not offenders:
+            return
+
+        # Document-level fallback signal: presence of an explicit move/reorder
+        # button anywhere on the page softens the finding (we still report,
+        # but as POSSIBLE rather than CONFIRMED).
+        has_move_button = bool(
+            re.search(
+                r"<button\b[^>]*>[^<]*\b(move|reorder|sort|up|down)\b",
+                text,
+                re.IGNORECASE,
+            )
+        )
+
+        sample = "; ".join(
+            f"<{o['tag']}{(' id=' + o['id']) if o['id'] else ''}>"
+            for o in offenders[:3]
+        )
+        finding = Finding(
+            criterion_id="2.5.7",
+            criterion_name="Dragging Movements",
+            wcag_level="AA",
+            issue=(
+                f"{len(offenders)} draggable element(s) detected"
+                + (" (no obvious move/reorder button alternative on the page)."
+                   if not has_move_button else
+                   " — page has move/reorder buttons elsewhere; verify per-widget alternative.")
+            ),
+            evidence=f"Drag-only widgets: {sample}.",
+            severity=Severity.SERIOUS,
+            why_it_matters=(
+                "WCAG 2.2 (2.5.7) requires that every drag-and-drop action be reachable "
+                "with a single pointer interaction (a click or tap), unless the dragging "
+                "is essential. Users with motor impairments, tremor, or who use a head "
+                "pointer or switch device often cannot perform sustained drag gestures."
+            ),
+            remediation_steps=[
+                f"📍 WHERE TO FIX: {len(offenders)} drag-only widget(s) on the page.",
+                "  • Add an explicit reorder/move control (up/down arrows or a 'Move to…' menu) next to each draggable item.",
+                "  • Pair the drag affordance with a <button> that performs the same action via click.",
+                "  • Ensure the alternative is keyboard-reachable (Tab + Enter), not mouse-only.",
+                "  • If the gesture truly is essential (e.g. drawing), document the exception.",
+            ],
+            confidence_tier=ConfidenceTier.CONFIRMED if not has_move_button else ConfidenceTier.POSSIBLE,
+            confidence_label=CONFIDENCE_LABEL[EvidenceSource.DOM_DIRECT] if not has_move_button else "medium",
+            confidence_rationale="Parsed draggable attribute and drag event handlers from the source HTML; checked the document for any move/reorder buttons.",
+            evidence_source=EvidenceSource.DOM_DIRECT,
+            location=f"{len(offenders)} draggable element(s)",
+            remediation_id="html_dragging_movements",
+            remediation_data={"elements": offenders, "page_has_move_buttons": has_move_button},
+        )
+        if has_move_button:
+            self.fact_sheet.possible_findings.append(finding)
+        else:
+            self.fact_sheet.confirmed_findings.append(finding)
 
     # ── Phase L: 1.4.13 Content on Hover or Focus (action harness) ──────────
     def _rule_1_4_13_content_on_hover_or_focus(self, actions: Dict[str, Any]):

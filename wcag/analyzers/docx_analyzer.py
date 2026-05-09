@@ -424,6 +424,7 @@ class DocxAnalyzer:
         self._rule_2_4_5_multiple_ways()  # Phase A: TOC / bookmarks for navigation
         self._rule_1_4_11_non_text_contrast()  # Phase B
         self._rule_1_3_3_sensory_characteristics()  # Phase I
+        self._rule_1_4_10_fixed_width_tables()  # Phase K
 
     def _rule_1_3_3_sensory_characteristics(self):
         """WCAG 1.3.3 — flag paragraphs that reference UI elements only by
@@ -469,6 +470,190 @@ class DocxAnalyzer:
             location=f"{len(offenders)} paragraph(s)",
             remediation_id="docx_sensory_characteristics",
             remediation_data={"references": offenders},
+        ))
+
+    def _rule_1_4_10_fixed_width_tables(self):
+        """WCAG 1.4.10 Reflow — DOCX tables with fixed absolute width
+        (`w:tblW type='dxa'`) wider than the page body force horizontal
+        scrolling at narrow viewports / on print, breaking reflow. Strict.
+
+        DXA = twentieths of a point. 1 inch = 1440 dxa. Default Letter body
+        width is ~6.5" usable = 9360 dxa. We use a conservative 9000 dxa
+        threshold; tables wider than that on Letter break body text reflow.
+        """
+        try:
+            content = self.zip.read('word/document.xml')
+        except KeyError:
+            return
+        try:
+            root = etree.fromstring(content)
+        except etree.XMLSyntaxError:
+            return
+
+        # Page body width: pgSz - margins (left+right). Fall back to 9000 dxa
+        # if we cannot resolve sectPr.
+        body_width = 9000
+        try:
+            sectPr = root.find(f'.//{{{W}}}sectPr')
+            if sectPr is not None:
+                pgSz = sectPr.find(f'{{{W}}}pgSz')
+                pgMar = sectPr.find(f'{{{W}}}pgMar')
+                if pgSz is not None and pgMar is not None:
+                    page_w = int(pgSz.get(f'{{{W}}}w') or 12240)
+                    left = int(pgMar.get(f'{{{W}}}left') or 1440)
+                    right = int(pgMar.get(f'{{{W}}}right') or 1440)
+                    body_width = max(1, page_w - left - right)
+        except (ValueError, TypeError):
+            pass
+
+        offenders = []
+        for tbl in root.findall(f'.//{{{W}}}tbl'):
+            tblW = tbl.find(f'{{{W}}}tblPr/{{{W}}}tblW')
+            if tblW is None:
+                continue
+            w_type = tblW.get(f'{{{W}}}type')
+            w_val = tblW.get(f'{{{W}}}w')
+            if w_type != 'dxa' or not w_val:
+                continue
+            try:
+                width = int(w_val)
+            except ValueError:
+                continue
+            if width > body_width:
+                offenders.append({
+                    "width_dxa": width,
+                    "width_inches": round(width / 1440.0, 2),
+                    "body_width_dxa": body_width,
+                    "body_width_inches": round(body_width / 1440.0, 2),
+                })
+        if not offenders:
+            return
+        worst = max(o["width_inches"] for o in offenders)
+        sample = "; ".join(
+            f"table {o['width_inches']}\" wide vs body {o['body_width_inches']}\""
+            for o in offenders[:3]
+        )
+        self.fact_sheet.confirmed_findings.append(Finding(
+            criterion_id="1.4.10",
+            criterion_name="Reflow",
+            wcag_level="AA",
+            issue=(
+                f"{len(offenders)} table(s) have fixed widths exceeding the page "
+                f"body (worst: {worst}\" wide), preventing reflow at narrow widths."
+            ),
+            evidence=f"Fixed-width tables wider than body: {sample}.",
+            severity=Severity.MODERATE,
+            why_it_matters=(
+                "WCAG 1.4.10 requires content to reflow at 320 CSS pixel widths without "
+                "horizontal scrolling. DOCX tables sized in absolute dxa do not shrink — "
+                "users on small screens, in narrow reading panes, or zoomed in to 400% "
+                "must scroll horizontally to reach all data, losing context."
+            ),
+            remediation_steps=[
+                f"📍 WHERE TO FIX: {len(offenders)} table(s) with absolute (dxa) widths.",
+                "  • Open Table Properties → Table tab → set Preferred width to 100% (or Auto).",
+                "  • In the underlying XML this changes <w:tblW w:type='dxa'> to type='pct' (or removes it).",
+                "  • For complex layout tables, split into two narrower tables stacked vertically.",
+            ],
+            confidence_tier=ConfidenceTier.CONFIRMED,
+            confidence_label="high",
+            confidence_rationale=f"Compared each table's <w:tblW> dxa value against computed body width ({body_width} dxa).",
+            evidence_source=EvidenceSource.XML_DIRECT,
+            location=f"{len(offenders)} table(s)",
+            remediation_id="docx_fixed_width_tables",
+            remediation_data={"tables": offenders, "body_width_dxa": body_width},
+        ))
+
+    def _rule_1_4_10_fixed_width_tables(self):
+        """WCAG 1.4.10 Reflow — DOCX tables with fixed absolute width
+        (`w:tblW type='dxa'`) wider than the page body force horizontal
+        scrolling at narrow viewports / on print, breaking reflow. Strict.
+
+        DXA = twentieths of a point. 1 inch = 1440 dxa. Default Letter body
+        width is ~6.5" usable = 9360 dxa. We use a conservative 9000 dxa
+        threshold; tables wider than that on Letter break body text reflow.
+        """
+        try:
+            content = self.zip.read('word/document.xml')
+        except KeyError:
+            return
+        try:
+            root = etree.fromstring(content)
+        except etree.XMLSyntaxError:
+            return
+
+        # Page body width: pgSz - margins (left+right). Fall back to 9000 dxa
+        # if we cannot resolve sectPr.
+        body_width = 9000
+        try:
+            sectPr = root.find(f'.//{{{W}}}sectPr')
+            if sectPr is not None:
+                pgSz = sectPr.find(f'{{{W}}}pgSz')
+                pgMar = sectPr.find(f'{{{W}}}pgMar')
+                if pgSz is not None and pgMar is not None:
+                    page_w = int(pgSz.get(f'{{{W}}}w') or 12240)
+                    left = int(pgMar.get(f'{{{W}}}left') or 1440)
+                    right = int(pgMar.get(f'{{{W}}}right') or 1440)
+                    body_width = max(1, page_w - left - right)
+        except (ValueError, TypeError):
+            pass
+
+        offenders = []
+        for tbl in root.findall(f'.//{{{W}}}tbl'):
+            tblW = tbl.find(f'{{{W}}}tblPr/{{{W}}}tblW')
+            if tblW is None:
+                continue
+            w_type = tblW.get(f'{{{W}}}type')
+            w_val = tblW.get(f'{{{W}}}w')
+            if w_type != 'dxa' or not w_val:
+                continue
+            try:
+                width = int(w_val)
+            except ValueError:
+                continue
+            if width > body_width:
+                offenders.append({
+                    "width_dxa": width,
+                    "width_inches": round(width / 1440.0, 2),
+                    "body_width_dxa": body_width,
+                    "body_width_inches": round(body_width / 1440.0, 2),
+                })
+        if not offenders:
+            return
+        worst = max(o["width_inches"] for o in offenders)
+        sample = "; ".join(
+            f"table {o['width_inches']}\" wide vs body {o['body_width_inches']}\""
+            for o in offenders[:3]
+        )
+        self.fact_sheet.confirmed_findings.append(Finding(
+            criterion_id="1.4.10",
+            criterion_name="Reflow",
+            wcag_level="AA",
+            issue=(
+                f"{len(offenders)} table(s) have fixed widths exceeding the page "
+                f"body (worst: {worst}\" wide), preventing reflow at narrow widths."
+            ),
+            evidence=f"Fixed-width tables wider than body: {sample}.",
+            severity=Severity.MODERATE,
+            why_it_matters=(
+                "WCAG 1.4.10 requires content to reflow at 320 CSS pixel widths without "
+                "horizontal scrolling. DOCX tables sized in absolute dxa do not shrink — "
+                "users on small screens, in narrow reading panes, or zoomed in to 400% "
+                "must scroll horizontally to reach all data, losing context."
+            ),
+            remediation_steps=[
+                f"📍 WHERE TO FIX: {len(offenders)} table(s) with absolute (dxa) widths.",
+                "  • Open Table Properties → Table tab → set Preferred width to 100% (or Auto).",
+                "  • In the underlying XML this changes <w:tblW w:type='dxa'> to type='pct' (or removes it).",
+                "  • For complex layout tables, split into two narrower tables stacked vertically.",
+            ],
+            confidence_tier=ConfidenceTier.CONFIRMED,
+            confidence_label="high",
+            confidence_rationale=f"Compared each table's <w:tblW> dxa value against computed body width ({body_width} dxa).",
+            evidence_source=EvidenceSource.XML_DIRECT,
+            location=f"{len(offenders)} table(s)",
+            remediation_id="docx_fixed_width_tables",
+            remediation_data={"tables": offenders, "body_width_dxa": body_width},
         ))
 
     def _rule_1_1_1_images(self):

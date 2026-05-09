@@ -134,6 +134,7 @@ class XlsxAnalyzer:
             self._rule_1_4_11_non_text_contrast(ws, loc)  # Phase B
             self._rule_1_4_3_text_contrast(ws, loc)  # Phase C
             self._rule_1_3_3_sensory_characteristics(ws, loc)  # Phase I
+        self._rule_4_1_2_form_controls()  # Phase K
 
     def _rule_1_3_3_sensory_characteristics(self, ws, loc: str) -> None:
         """WCAG 1.3.3 — flag cell text that references UI elements only by
@@ -187,6 +188,78 @@ class XlsxAnalyzer:
             remediation_data={"sheet": ws.title, "references": offenders},
         ))
 
+    def _rule_4_1_2_form_controls(self):
+        """WCAG 4.1.2 Name, Role, Value — Excel form controls (checkboxes,
+        list boxes, dropdowns) live in xl/ctrlProps/*.xml. Each <formControlPr>
+        element should have an `objectName` attribute that becomes the
+        accessible name. Strict: flag controls with empty/missing objectName.
+        """
+        import zipfile as _zipfile
+        import xml.etree.ElementTree as ET
+        try:
+            with _zipfile.ZipFile(io.BytesIO(self.file_bytes)) as zf:
+                ctrl_files = [n for n in zf.namelist()
+                              if n.startswith('xl/ctrlProps/') and n.endswith('.xml')]
+                if not ctrl_files:
+                    return
+                offenders: List[Dict[str, Any]] = []
+                for cf in ctrl_files:
+                    try:
+                        content = zf.read(cf)
+                    except KeyError:
+                        continue
+                    try:
+                        root = ET.fromstring(content)
+                    except ET.ParseError:
+                        continue
+                    # Root is <formControlPr>. Read attributes (no namespace
+                    # for these inner attrs in standard XLSX form controls).
+                    name = (root.get('objectName') or '').strip()
+                    alt = (root.get('altText') or '').strip()
+                    obj_type = (root.get('objectType') or 'control')
+                    if not name and not alt:
+                        offenders.append({
+                            "file": cf.split('/')[-1],
+                            "object_type": obj_type,
+                        })
+            if not offenders:
+                return
+            sample = "; ".join(
+                f"{o['file']} ({o['object_type']})" for o in offenders[:3]
+            )
+            self.fact_sheet.confirmed_findings.append(Finding(
+                criterion_id="4.1.2",
+                criterion_name="Name, Role, Value",
+                wcag_level="A",
+                issue=(
+                    f"{len(offenders)} Excel form control(s) have no "
+                    "accessible name (no objectName, no altText)."
+                ),
+                evidence=f"Form controls without a name: {sample}.",
+                severity=Severity.SERIOUS,
+                why_it_matters=(
+                    "Excel form controls (checkboxes, dropdowns, list boxes) without "
+                    "an objectName or alt-text are announced by screen readers as just "
+                    "'check box' or 'combo box' — the user has no idea what they are "
+                    "selecting. WCAG 4.1.2 requires every UI component to expose a name."
+                ),
+                remediation_steps=[
+                    f"📍 WHERE TO FIX: {len(offenders)} form control(s) on the worksheet.",
+                    "  • Right-click the control → Format Control → Alt Text → fill in Title and Description.",
+                    "  • For Developer-tab ActiveX controls: select the control, in the Name Box give it a meaningful name.",
+                    "  • Avoid generic names like 'CheckBox1'; prefer 'OptIn-Newsletter' or similar.",
+                ],
+                confidence_tier=ConfidenceTier.CONFIRMED,
+                confidence_label="high",
+                confidence_rationale="objectName/altText attributes parsed directly from xl/ctrlProps/*.xml entries.",
+                evidence_source=EvidenceSource.XML_DIRECT,
+                location=f"{len(offenders)} form control(s)",
+                remediation_id="xlsx_form_control_names",
+                remediation_data={"controls": offenders},
+            ))
+        except Exception:
+            return  # ctrlProps not present or unreadable; not an error
+
     # ── 2.4.2 Page Titled ────────────────────────────────────────────────────
 
     def _rule_2_4_2_workbook_title(self):
@@ -194,7 +267,6 @@ class XlsxAnalyzer:
         title = self.fact_sheet.document_title
         if title and title.strip():
             return
-
         import os, re as _re
         base = os.path.splitext(os.path.basename(self.filename))[0]
         # Humanize filename: replace separators, strip leading numbers+dash

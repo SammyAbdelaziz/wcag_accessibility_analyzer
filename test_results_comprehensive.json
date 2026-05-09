@@ -1,0 +1,236 @@
+{
+  "summary": {
+    "total_files": 41,
+    "files_processed": 41,
+    "files_with_findings": 41,
+    "total_findings": 139
+  },
+  "by_rule": {
+    "2.4.2": {
+      "name": "Page Titled",
+      "level": "A",
+      "count": 66,
+      "files": [
+        "04906208-docx_mixed_quality_controls.docx",
+        "09966a23-docx_invalid_missing_alt_and_labels.docx",
+        "0c901f8a-docx_invalid_missing_alt_and_labels.docx",
+        "0e37b332-Sample_Doc_for_Agent_Testing_-_Disability_Inclusion.docx",
+        "15903d60-SampleSlides_Slide1.pptx",
+        "2b65273d-docx_invalid_missing_alt_and_labels.docx",
+        "30bdc162-docx_mixed_quality_controls.docx",
+        "37dc53b1-pptx_invalid_structure_and_descriptions.pptx",
+        "3ac07e25-pptx_invalid_structure_and_descriptions.pptx",
+        "3c7e3fab-docx_invalid_missing_alt_and_labels.docx",
+        "40e3676c-docx_invalid_missing_alt_and_labels.docx",
+        "4101d25b-docx_invalid_missing_alt_and_labels.docx",
+        "461eea11-docx_invalid_missing_alt_and_labels.docx",
+        "4dda39e0-pptx_invalid_structure_and_descriptions.pptx",
+        "4eb832e4-pptx_invalid_structure_and_descriptions.pptx",
+        "5576cc66-docx_mixed_quality_controls.docx",
+        "56321237-pptx_invalid_structure_and_descriptions.pptx",
+        "5923c715-docx_invalid_missing_alt_and_labels.docx",
+        "5bf96d20-docx_invalid_missing_alt_and_labels.docx",
+        "5dea22d2-Sample_Slides_for_Agent_Testing.pptx",
+        "5f242b7e-docx_mixed_quality_controls.docx",
+        "6aa76793-docx_mixed_quality_controls.docx",
+        "7e1f963c-docx_invalid_missing_alt_and_labels.docx",
+        "82edc55a-docx_mixed_quality_controls.docx",
+        "82f3b358-Sample_Slides_for_Agent_Testing.pptx",
+        "84181631-docx_mixed_quality_controls.docx",
+        "8a48e864-docx_mixed_quality_controls.docx",
+        "8ff68ee9-pptx_invalid_structure_and_descriptions.pptx",
+        "a539d28f-pptx_invalid_structure_and_descriptions.pptx",
+        "b5e45e47-docx_invalid_missing_alt_and_labels.docx",
+        "c40b4b74-pptx_invalid_structure_and_descriptions.pptx",
+        "ca52acdd-SampleSlides_Slide2.pptx",
+        "ca78e615-docx_invalid_missing_alt_and_labels.docx",
+        "d305aca8-pptx_invalid_structure_and_descriptions.pptx",
+        "d4991cb0-Sample_Doc_for_Agent_Testing_-_Disability_Inclusion.docx",
+        "d8181ac7-pptx_invalid_structure_and_descriptions.pptx",
+        "de9b940b-pptx_invalid_structure_and_descriptions.pptx",
+        "ea169fcc-docx_mixed_quality_controls.docx",
+        "ee2c6c4b-Corrected_Sample_Doc_for_Agent_Testing.docx",
+        "f0371ca3-docx_mixed_quality_controls.docx",
+        "f8a4aa8a-docx_mixed_quality_controls.docx"
+      ],
+      "examples": [
+        {
+          "file": "04906208-docx_mixed_quality_controls.docx",
+          "issue": "Document title is absent in docProps/core.xml."
+        },
+        {
+          "file": "09966a23-docx_invalid_missing_alt_and_labels.docx",
+          "issue": "Document title is absent in docProps/core.xml."
+        },
+        {
+          "file": "0c901f8a-docx_invalid_missing_alt_and_labels.docx",
+          "issue": "Document title is absent in docProps/core.xml."
+        }
+      ]
+    },
+    "3.1.1": {
+      "name": "Language of Page",
+      "level": "A",
+      "count": 26,
+      "files": [
+        "04906208-docx_mixed_quality_controls.docx",
+        "09966a23-docx_invalid_missing_alt_and_labels.docx",
+        "0c901f8a-docx_invalid_missing_alt_and_labels.docx",
+        "0e37b332-Sample_Doc_for_Agent_Testing_-_Disability_Inclusion.docx",
+        "2b65273d-docx_invalid_missing_alt_and_labels.docx",
+        "30bdc162-docx_mixed_quality_controls.docx",
+        "3c7e3fab-docx_invalid_missing_alt_and_labels.docx",
+        "40e3676c-docx_invalid_missing_alt_and_labels.docx",
+        "4101d25b-docx_invalid_missing_alt_and_labels.docx",
+        "461eea11-docx_invalid_missing_alt_and_labels.docx",
+        "5576cc66-docx_mixed_quality_controls.docx",
+        "5923c715-docx_invalid_missing_alt_and_labels.docx",
+        "5bf96d20-docx_invalid_missing_alt_and_labels.docx",
+        "5f242b7e-docx_mixed_quality_controls.docx",
+        "6aa76793-docx_mixed_quality_controls.docx",
+        "7e1f963c-docx_invalid_missing_alt_and_labels.docx",
+        "82edc55a-docx_mixed_quality_controls.docx",
+        "84181631-docx_mixed_quality_controls.docx",
+        "8a48e864-docx_mixed_quality_controls.docx",
+        "b5e45e47-docx_invalid_missing_alt_and_labels.docx",
+        "ca78e615-docx_invalid_missing_alt_and_labels.docx",
+        "d4991cb0-Sample_Doc_for_Agent_Testing_-_Disability_Inclusion.docx",
+        "ea169fcc-docx_mixed_quality_controls.docx",
+        "ee2c6c4b-Corrected_Sample_Doc_for_Agent_Testing.docx",
+        "f0371ca3-docx_mixed_quality_controls.docx",
+        "f8a4aa8a-docx_mixed_quality_controls.docx"
+      ],
+      "examples": [
+        {
+          "file": "04906208-docx_mixed_quality_controls.docx",
+          "issue": "The document's default language is not set."
+        },
+        {
+          "file": "09966a23-docx_invalid_missing_alt_and_labels.docx",
+          "issue": "The document's default language is not set."
+        },
+        {
+          "file": "0c901f8a-docx_invalid_missing_alt_and_labels.docx",
+          "issue": "The document's default language is not set."
+        }
+      ]
+    },
+    "1.3.1": {
+      "name": "Info and Relationships",
+      "level": "A",
+      "count": 30,
+      "files": [
+        "04906208-docx_mixed_quality_controls.docx",
+        "09966a23-docx_invalid_missing_alt_and_labels.docx",
+        "0c901f8a-docx_invalid_missing_alt_and_labels.docx",
+        "0e37b332-Sample_Doc_for_Agent_Testing_-_Disability_Inclusion.docx",
+        "15903d60-SampleSlides_Slide1.pptx",
+        "2b65273d-docx_invalid_missing_alt_and_labels.docx",
+        "30bdc162-docx_mixed_quality_controls.docx",
+        "3c7e3fab-docx_invalid_missing_alt_and_labels.docx",
+        "40e3676c-docx_invalid_missing_alt_and_labels.docx",
+        "4101d25b-docx_invalid_missing_alt_and_labels.docx",
+        "461eea11-docx_invalid_missing_alt_and_labels.docx",
+        "5576cc66-docx_mixed_quality_controls.docx",
+        "5923c715-docx_invalid_missing_alt_and_labels.docx",
+        "5bf96d20-docx_invalid_missing_alt_and_labels.docx",
+        "5dea22d2-Sample_Slides_for_Agent_Testing.pptx",
+        "5f242b7e-docx_mixed_quality_controls.docx",
+        "6aa76793-docx_mixed_quality_controls.docx",
+        "7e1f963c-docx_invalid_missing_alt_and_labels.docx",
+        "82edc55a-docx_mixed_quality_controls.docx",
+        "82f3b358-Sample_Slides_for_Agent_Testing.pptx",
+        "84181631-docx_mixed_quality_controls.docx",
+        "8a48e864-docx_mixed_quality_controls.docx",
+        "b5e45e47-docx_invalid_missing_alt_and_labels.docx",
+        "ca78e615-docx_invalid_missing_alt_and_labels.docx",
+        "d4991cb0-Sample_Doc_for_Agent_Testing_-_Disability_Inclusion.docx",
+        "ea169fcc-docx_mixed_quality_controls.docx",
+        "f0371ca3-docx_mixed_quality_controls.docx",
+        "f8a4aa8a-docx_mixed_quality_controls.docx"
+      ],
+      "examples": [
+        {
+          "file": "04906208-docx_mixed_quality_controls.docx",
+          "issue": "28 paragraphs appear to be headings but use Normal style instead of a Heading st..."
+        },
+        {
+          "file": "09966a23-docx_invalid_missing_alt_and_labels.docx",
+          "issue": "28 paragraphs appear to be headings but use Normal style instead of a Heading st..."
+        },
+        {
+          "file": "0c901f8a-docx_invalid_missing_alt_and_labels.docx",
+          "issue": "28 paragraphs appear to be headings but use Normal style instead of a Heading st..."
+        }
+      ]
+    },
+    "1.1.1": {
+      "name": "Non-text Content",
+      "level": "A",
+      "count": 9,
+      "files": [
+        "0e37b332-Sample_Doc_for_Agent_Testing_-_Disability_Inclusion.docx",
+        "15903d60-SampleSlides_Slide1.pptx",
+        "5dea22d2-Sample_Slides_for_Agent_Testing.pptx",
+        "82f3b358-Sample_Slides_for_Agent_Testing.pptx",
+        "ca52acdd-SampleSlides_Slide2.pptx",
+        "d4991cb0-Sample_Doc_for_Agent_Testing_-_Disability_Inclusion.docx"
+      ],
+      "examples": [
+        {
+          "file": "0e37b332-Sample_Doc_for_Agent_Testing_-_Disability_Inclusion.docx",
+          "issue": "Image at 'Inline in paragraph 2' has no alt text attribute."
+        },
+        {
+          "file": "15903d60-SampleSlides_Slide1.pptx",
+          "issue": "Image 'Picture 2' has no alt text attribute."
+        },
+        {
+          "file": "15903d60-SampleSlides_Slide1.pptx",
+          "issue": "1 image(s) found on slide master/layout. Their alt text cannot be verified from ..."
+        }
+      ]
+    },
+    "1.4.3": {
+      "name": "Contrast (Minimum)",
+      "level": "AA",
+      "count": 8,
+      "files": [
+        "0e37b332-Sample_Doc_for_Agent_Testing_-_Disability_Inclusion.docx",
+        "15903d60-SampleSlides_Slide1.pptx",
+        "5dea22d2-Sample_Slides_for_Agent_Testing.pptx",
+        "82f3b358-Sample_Slides_for_Agent_Testing.pptx",
+        "ca52acdd-SampleSlides_Slide2.pptx",
+        "d4991cb0-Sample_Doc_for_Agent_Testing_-_Disability_Inclusion.docx"
+      ],
+      "examples": [
+        {
+          "file": "0e37b332-Sample_Doc_for_Agent_Testing_-_Disability_Inclusion.docx",
+          "issue": "7 text run(s) with insufficient contrast against their background (worst ratio 1..."
+        },
+        {
+          "file": "15903d60-SampleSlides_Slide1.pptx",
+          "issue": "Text with insufficient contrast detected in 2 shape(s) on slide 1."
+        },
+        {
+          "file": "5dea22d2-Sample_Slides_for_Agent_Testing.pptx",
+          "issue": "Text with insufficient contrast detected in 1 shape(s) on slide 1."
+        }
+      ]
+    }
+  },
+  "by_format": {
+    "docx": 26,
+    "pptx": 15
+  },
+  "by_severity": {
+    "critical": 7,
+    "serious": 36,
+    "moderate": 96,
+    "minor": 0
+  },
+  "confidence_breakdown": {
+    "confirmed": 110,
+    "possible": 29
+  }
+}

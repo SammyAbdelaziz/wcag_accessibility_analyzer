@@ -1,0 +1,281 @@
+# Finding Schema Standardization Guide
+# Ensures every finding has exact location and actionable change targets.
+# Last Updated: 2026-05-06
+
+finding_structure:
+  location_format: |
+    Standardized location strings used consistently across all findings.
+    Format depends on document type:
+    
+    DOCX:
+      - Single paragraph: "Paragraph {index} (first {20} chars: '{text_snippet}')"
+      - Multiple paragraphs: "Paragraphs {index1}, {index2}, ... (see details)"
+      - Table: "Table {index} ({row_count} rows × {col_count} cols) at paragraph {para_index}"
+      - Inline image: "Image in paragraph {para_index}"
+      - Anchored shape: "Shape '{shape_name}' (anchored) near paragraph {para_index}"
+    
+    PPTX:
+      - Slide title: "Slide {slide_num} title"
+      - Shape/image on slide: "Slide {slide_num} — Shape '{shape_name}' (shape_id {id})"
+      - Multiple shapes: "Slide {slide_num} — Multiple shapes: {shape_names}"
+      - Presentation property: "Presentation-level property"
+      - Slide deck level: "Slide {slide_num} and others"
+
+  remediation_data_structure: |
+    Standard fields in remediation_data dictionary for every finding.
+    
+    Required:
+      action: str
+        Machine-readable action identifier. Examples:
+        - "set_doc_title" (doc title finding)
+        - "add_image_alt_text" (missing alt)
+        - "fix_link_text" (generic link text)
+        - "fix_heading_hierarchy" (skipped heading levels)
+        - "add_table_header" (table header missing)
+        - "add_slide_title" (slide title missing)
+    
+    Dependent on action:
+      For set_doc_title:
+        - suggested_title: str (auto-derived or guessed title)
+      
+      For add_image_alt_text / alt_text_1_3:
+        - image_index: int (0-based)
+        - location_hint: str (where to find the image)
+        - suggested_alt: Optional[str] (if heuristic can guess)
+      
+      For fix_link_text:
+        - paragraph_index: int
+        - current_text: str
+        - suggested_text: Optional[str] (if deterministic)
+      
+      For fix_heading_hierarchy:
+        - violations: List[Dict]
+          Each dict:
+            - paragraph_index: int
+            - current_level: int (e.g. 3)
+            - expected_level: int (e.g. 2)
+            - suggested_action: str ("promote" | "demote" | "insert_between")
+      
+      For add_table_header:
+        - table_index: int
+        - row_count: int (for context)
+      
+      For add_slide_title:
+        - slide_number: int
+        - suggested_title: Optional[str]
+      
+      For apply_heading_style:
+        - paragraph_indices: List[int]
+        - suggested_style: str (e.g. "Heading 1")
+      
+      For replace_checkboxes:
+        - paragraph_indices: List[int]
+        - approach: str ("content_controls" | "semantic_list")
+  
+  evidence_field: |
+    Specific, auditable evidence that proves the finding.
+    
+    For CONFIRMED findings (high confidence):
+      - Quote directly from XML or text content
+      - Include XML element/attribute name: "<wp:docPr descr='...'>"
+      - Include paragraph/shape index: "Paragraph 5", "Slide 2 Shape 3"
+      - Quantify: "3 images", "2 tables", etc.
+    
+    For POSSIBLE findings (medium confidence):
+      - Explain the heuristic or pattern detected
+      - Acknowledge uncertainty: "likely but requires verification"
+      - Suggest manual check: "Review in Navigation Pane"
+    
+    Examples:
+      CONFIRMED: "Paragraph 5, style 'Normal', bold, text 'Overview': matches heading pattern"
+      POSSIBLE: "5 runs with language tag 'es' differ from document language 'en'"
+
+remediation_steps_format: |
+  Clear, sequential steps for user to fix the issue.
+  Each step should be:
+  - A single, actionable sentence
+  - Specific to the issue location (include para/slide/table index)
+  - Avoid jargon or explain technical terms
+  - Include verification step at the end
+  
+  Pattern:
+  1. Locate the issue ("Right-click the image in paragraph 5")
+  2. Describe the fix ("Select 'Edit Alt Text'")
+  3. What to do ("Write: 'A bar chart showing Q3 revenue by region'")
+  4. Verify ("Confirm the alt text appears in the Alt Text panel")
+
+confidence_rationale_format: |
+  One-sentence explanation of certainty level.
+  
+  For CONFIRMED (high confidence):
+    "Direct XML inspection confirms: <w:tblHeader> element present/absent."
+    "Binary luminance calculation confirms: Contrast ratio 3.2:1 < 4.5:1 required."
+    "Text pattern match to known non-descriptive pattern: 'click here' is always generic."
+  
+  For POSSIBLE (medium confidence):
+    "Heuristic detection: Bold Normal-style text matches heading patterns; requires human confirmation."
+    "Z-order analysis suggests reading order issue; actual impact depends on anchor position."
+    "Color scheme resolution ambiguous without theme override context."
+
+# Implementation Checklist
+
+standardization_targets:
+  docx_analyzer:
+    - rule_1_1_1_images: ✓ (has location, remediation_data)
+    - rule_1_3_1_tables: ✓ (has location, remediation_data)
+    - rule_1_3_1_checkboxes: ✓ (has location, remediation_data)
+    - rule_1_3_1_false_headings: ✓ (has location, remediation_data)
+    - rule_1_3_1_heading_hierarchy: ✓ (NEW - has location, remediation_data)
+    - rule_1_3_2_floating_boxes: ✓ (has location)
+    - rule_1_4_3_contrast: ✓ (has location, remediation_data)
+    - rule_2_4_2_doc_title: ✓ (has location, remediation_data)
+    - rule_2_4_4_link_text: ✓ (has location, remediation_data)
+    - rule_3_1_1_language: ✓ (has location, remediation_data)
+    - rule_3_1_2_mixed_language: ✓ (has location)
+  
+  pptx_analyzer:
+    - rule_1_1_1_shape_alt_text: [ ] (needs audit)
+    - rule_1_3_1_list_structure: [ ] (needs audit)
+    - rule_2_4_2_slide_title: [ ] (needs audit)
+    - rule_2_4_2_presentation_title: [ ] (needs audit)
+    - rule_2_4_4_hyperlink_text: [ ] (needs audit)
+
+# Finding Type Catalog
+# Exact remediation IDs, locations, and actionable steps for each finding type
+
+findings:
+  img_alt_0:
+    remediation_id: "img_alt_0"
+    criterion: "1.1.1 Non-text Content (Level A)"
+    finding_type: "Image or shape missing alternative text"
+    location_template: "Image {index} in paragraph {para_index} (or 'Slide {slide_num} — Shape {shape_name}')"
+    actionable_target: "Add alt text in Format > Alt Text dialog"
+    verification_hint: "Confirm alt text field is no longer empty; read aloud should announce description"
+    evidence_marker: "Direct XML: missing or empty <wp:descr> or <a:cNvPicPr> subelement"
+    example_location: "Image 0 in paragraph 3"
+    example_remediation_data: |
+      {
+        "action": "add_image_alt_text",
+        "image_index": 0,
+        "location_hint": "Image in paragraph 3",
+        "suggested_alt": "A screenshot of the dashboard showing key metrics"
+      }
+
+  doc_title:
+    remediation_id: "doc_title"
+    criterion: "2.4.2 Page Titled (Level A)"
+    finding_type: "Document missing title property"
+    location_template: "Document-level property (docProps/core.xml)"
+    actionable_target: "Set title in File > Properties > Title"
+    verification_hint: "Title appears in File > Info panel; screen readers announce it"
+    evidence_marker: "Direct XML: missing or empty <dc:title> element in core.xml"
+    example_location: "Document Title (docProps/core.xml)"
+    example_remediation_data: |
+      {
+        "action": "set_doc_title",
+        "suggested_title": "Q3 Financial Report"
+      }
+
+  doc_language:
+    remediation_id: "doc_language"
+    criterion: "3.1.1 Language of Page (Level A)"
+    finding_type: "Document missing language declaration"
+    location_template: "Document-level property (word/settings.xml)"
+    actionable_target: "Set language in Review > Language > Set Proofing Language"
+    verification_hint: "Language setting shows in File > Options > Language"
+    evidence_marker: "Direct XML: missing or default xml:lang attribute"
+    example_location: "Document Language (word/settings.xml)"
+    example_remediation_data: |
+      {
+        "action": "set_language",
+        "suggested_lang": "en-US"
+      }
+
+  docx_contrast:
+    remediation_id: "docx_contrast"
+    criterion: "1.4.3 Contrast (Minimum) (Level AA)"
+    finding_type: "Text with insufficient contrast"
+    location_template: "Paragraph {index}, runs with color {hex_value}"
+    actionable_target: "Adjust text or background color to achieve 4.5:1 contrast ratio"
+    verification_hint: "Use Contrast Checker tool; verify in Light/Dark modes"
+    evidence_marker: "Direct calculation: Luminance values computed from RGB; ratio < 4.5:1"
+    example_location: "Paragraph 7 (text color #CCCCCC on white background)"
+    example_remediation_data: |
+      {
+        "action": "fix_contrast",
+        "paragraph_index": 7,
+        "current_color": "CCCCCC",
+        "suggested_color": "666666",
+        "contrast_ratio_current": 3.2,
+        "contrast_ratio_target": 4.5,
+        "background_color": "FFFFFF"
+      }
+
+  false_headings:
+    remediation_id: "false_headings"
+    criterion: "1.3.1 Info and Relationships (Level A)"
+    finding_type: "Text appears to be a heading but uses Normal style"
+    location_template: "Paragraphs {index_list} (bold Normal-style text)"
+    actionable_target: "Apply Heading 1/2/3 style to paragraphs identified"
+    verification_hint: "Verify in Navigation Pane (View > Navigation Pane); all headings should appear"
+    evidence_marker: "Heuristic pattern: bold + Normal style + heading-like text (16pt+)"
+    example_location: "Paragraphs 2, 5, 12 (bold Normal text appearing as section headers)"
+    example_remediation_data: |
+      {
+        "action": "apply_heading_style",
+        "paragraph_indices": [2, 5, 12],
+        "suggested_style": "Heading 1"
+      }
+
+  heading_hierarchy:
+    remediation_id: "heading_hierarchy"
+    criterion: "1.3.1 Info and Relationships (Level A)"
+    finding_type: "Heading levels skip (e.g., H1 → H3 with no H2)"
+    location_template: "Paragraphs {indices} (heading style violations)"
+    actionable_target: "Insert missing heading levels or demote/promote to fill gaps"
+    verification_hint: "Verify in Navigation Pane; ascending order H1 → H2 → H3 with no gaps"
+    evidence_marker: "Direct XML: Heading style names extracted; levels {levels} seen with gaps"
+    example_location: "Paragraphs 5 (H1), 8 (H3 — should be H2)"
+    example_remediation_data: |
+      {
+        "action": "fix_heading_hierarchy",
+        "violations": [
+          {
+            "paragraph_index": 8,
+            "current_level": 3,
+            "expected_level": 2,
+            "suggested_action": "promote"
+          }
+        ]
+      }
+
+  slide_title_1:
+    remediation_id: "slide_title_1"
+    criterion: "1.1.1 / 2.4.2 (Level A)"
+    finding_type: "Slide missing title"
+    location_template: "Slide {slide_num} title placeholder"
+    actionable_target: "Add title text to slide title placeholder"
+    verification_hint: "Title appears in slide outline view and in Navigation Pane"
+    evidence_marker: "Direct XML: no shape with role='title' in slide{slide_num}.xml"
+    example_location: "Slide 1 title"
+    example_remediation_data: |
+      {
+        "action": "add_slide_title",
+        "slide_number": 1,
+        "suggested_title": "Quarterly Results Overview"
+      }
+
+  presentation_doc_title:
+    remediation_id: "presentation_doc_title"
+    criterion: "2.4.2 Page Titled (Level A)"
+    finding_type: "Presentation missing document title"
+    location_template: "Presentation-level property (docProps/core.xml)"
+    actionable_target: "Set title in File > Properties > Title"
+    verification_hint: "Title appears in File > Info; screen readers announce when file opens"
+    evidence_marker: "Direct XML: missing or empty <dc:title> in presentation core.xml"
+    example_location: "Presentation Title (docProps/core.xml)"
+    example_remediation_data: |
+      {
+        "action": "set_presentation_title",
+        "suggested_title": "Annual Shareholder Presentation 2026"
+      }

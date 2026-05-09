@@ -26,7 +26,7 @@ from __future__ import annotations
 import io
 import re
 import zipfile
-from typing import List, Optional, Tuple, Dict
+from typing import List, Optional, Tuple, Dict, Any
 from lxml import etree
 
 from wcag.models import (
@@ -403,6 +403,7 @@ class PptxAnalyzer:
         self._rule_1_1_1_background_possible()
         self._rule_2_4_6_slide_title_quality()  # Phase A
         self._rule_1_3_3_sensory_characteristics()  # Phase I
+        self._rule_2_2_1_auto_advance_slides()  # Phase K
 
     def _rule_1_3_3_sensory_characteristics(self):
         """WCAG 1.3.3 — flag slide text that references UI elements only by
@@ -453,6 +454,77 @@ class PptxAnalyzer:
             location=f"{len(offenders)} text block(s)",
             remediation_id="pptx_sensory_characteristics",
             remediation_data={"references": offenders},
+        ))
+
+    def _rule_2_2_1_auto_advance_slides(self):
+        """WCAG 2.2.1 Timing Adjustable — slides that auto-advance after a
+        fixed time can rush users who need more time to read. We flag any
+        slide whose <p:transition advTm='N'> is present (auto-advance).
+        Strict: the advTm attribute is the unambiguous signal in PPTX.
+        """
+        slide_files = sorted(
+            [n for n in self.zip.namelist() if re.match(r'ppt/slides/slide\d+\.xml$', n)],
+            key=lambda x: int(re.search(r'\d+', x).group())
+        )
+        if not slide_files:
+            return
+        offenders: List[Dict[str, Any]] = []
+        for sf in slide_files:
+            try:
+                content = self.zip.read(sf)
+                root = etree.fromstring(content)
+            except (KeyError, etree.XMLSyntaxError):
+                continue
+            transition = root.find(f'.//{{{P}}}transition')
+            if transition is None:
+                continue
+            advTm = transition.get('advTm')
+            if advTm:
+                try:
+                    ms = int(advTm)
+                except ValueError:
+                    continue
+                slide_num = int(re.search(r'\d+', sf).group())
+                offenders.append({
+                    "slide": slide_num,
+                    "advance_ms": ms,
+                    "advance_seconds": round(ms / 1000.0, 2),
+                })
+        if not offenders:
+            return
+        sample = "; ".join(
+            f"slide {o['slide']} auto-advances after {o['advance_seconds']}s"
+            for o in offenders[:3]
+        )
+        self.fact_sheet.confirmed_findings.append(Finding(
+            criterion_id="2.2.1",
+            criterion_name="Timing Adjustable",
+            wcag_level="A",
+            issue=(
+                f"{len(offenders)} slide(s) auto-advance after a fixed time, "
+                "with no per-user pause/extend control."
+            ),
+            evidence=f"Auto-advancing slides: {sample}.",
+            severity=Severity.SERIOUS,
+            why_it_matters=(
+                "Audience members who read more slowly, use a screen reader, or simply "
+                "need to absorb dense content cannot keep up if slides advance on a fixed "
+                "timer. WCAG 2.2.1 requires the user to be able to turn off, adjust, or "
+                "extend any time limit (with limited exceptions for synchronised media)."
+            ),
+            remediation_steps=[
+                f"📍 WHERE TO FIX: {len(offenders)} slide(s) with auto-advance enabled.",
+                "  • PowerPoint: Transitions tab → uncheck 'After: ___ seconds'.",
+                "  • Use 'On Mouse Click' (or keyboard advance) so the presenter or user controls pacing.",
+                "  • If timing is required (e.g., kiosk mode), provide a clearly visible pause / replay control.",
+            ],
+            confidence_tier=ConfidenceTier.CONFIRMED,
+            confidence_label="high",
+            confidence_rationale="<p:transition advTm='…'> attribute parsed directly from each slide XML.",
+            evidence_source=EvidenceSource.XML_DIRECT,
+            location=f"{len(offenders)} slide(s)",
+            remediation_id="pptx_auto_advance_slides",
+            remediation_data={"slides": offenders},
         ))
 
     def _rule_1_1_1_images(self, shapes: List[ShapeInfo], loc: str):
