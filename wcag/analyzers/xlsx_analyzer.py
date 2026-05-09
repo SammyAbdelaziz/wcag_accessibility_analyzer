@@ -135,6 +135,10 @@ class XlsxAnalyzer:
             self._rule_1_4_3_text_contrast(ws, loc)  # Phase C
             self._rule_1_3_3_sensory_characteristics(ws, loc)  # Phase I
         self._rule_4_1_2_form_controls()  # Phase K
+        self._rule_2_4_2_generic_sheet_names(wb)  # Phase M-refinements R1
+        for ws in wb.worksheets:
+            loc = f"Sheet '{ws.title}'"
+            self._rule_1_3_1_unfrozen_header(ws, loc)  # Phase M-refinements R2
 
     def _rule_1_3_3_sensory_characteristics(self, ws, loc: str) -> None:
         """WCAG 1.3.3 — flag cell text that references UI elements only by
@@ -259,6 +263,115 @@ class XlsxAnalyzer:
             ))
         except Exception:
             return  # ctrlProps not present or unreadable; not an error
+
+    def _rule_2_4_2_generic_sheet_names(self, wb):
+        """WCAG 2.4.2 (refinement) — flag sheets named with default placeholders
+        ('Sheet1', 'Sheet 2', 'Tabelle1', etc.). Screen-reader users navigate
+        a workbook by sheet name; generic names are unhelpful.
+        """
+        import re as _re
+        generic_pat = _re.compile(
+            r"^(?:sheet|sheet\s|tab|tabelle|hoja|feuille|lap)\s*\d+$",
+            _re.IGNORECASE,
+        )
+        offenders = []
+        for ws in wb.worksheets:
+            name = (ws.title or '').strip()
+            if generic_pat.match(name):
+                offenders.append(name)
+        if not offenders:
+            return
+        self.fact_sheet.confirmed_findings.append(Finding(
+            criterion_id="2.4.2",
+            criterion_name="Page Titled",
+            wcag_level="A",
+            issue=(
+                f"{len(offenders)} worksheet(s) use default generic names: "
+                f"{', '.join(offenders[:5])}."
+            ),
+            evidence=f"Generic sheet names: {', '.join(offenders[:5])}.",
+            severity=Severity.MODERATE,
+            why_it_matters=(
+                "Screen-reader users navigate a workbook by sheet tab. Default names "
+                "like 'Sheet1', 'Sheet2' tell them nothing about the content and force "
+                "them to open each sheet to figure out what it contains. A descriptive "
+                "name (e.g. 'Q4 Revenue', 'Headcount by Region') doubles as a heading."
+            ),
+            remediation_steps=[
+                f"📍 WHERE TO FIX: {len(offenders)} sheet tab(s).",
+                "  • Right-click each tab → Rename → enter a 1-3 word descriptive name.",
+                "  • Use the same name your team uses verbally to refer to that data.",
+                "  • Keep names under 31 characters (Excel's tab limit).",
+            ],
+            confidence_tier=ConfidenceTier.CONFIRMED,
+            confidence_label="high",
+            confidence_rationale="Sheet titles compared against locale-aware default placeholder pattern.",
+            evidence_source=EvidenceSource.XML_DIRECT,
+            location=f"{len(offenders)} sheet(s)",
+            remediation_id="xlsx_generic_sheet_names",
+            remediation_data={"sheets": offenders},
+        ))
+
+    def _rule_1_3_1_unfrozen_header(self, ws, loc: str):
+        """WCAG 1.3.1 (refinement) — large data tables without frozen header
+        rows lose their headers when scrolled. Header row exists (per Phase A
+        check) but freeze_panes is empty/Top-left. Fires only when the sheet
+        has > 20 data rows so we don't nag tiny tables.
+        """
+        # Heuristic: sheet has at least 20 rows of content AND row 1 looks like
+        # a header (Phase A's _rule_1_3_1_header_row already validated this
+        # implicitly; here we just check size and frozen state).
+        if ws.max_row is None or ws.max_row < 20:
+            return
+        # Only act on sheets with text in row 1 — likely a header.
+        first_row_has_text = any(
+            cell.value is not None and isinstance(cell.value, str) and cell.value.strip()
+            for cell in next(ws.iter_rows(min_row=1, max_row=1), [])
+        )
+        if not first_row_has_text:
+            return
+        fp = ws.freeze_panes
+        # freeze_panes is None or 'A1' or '' when nothing is frozen, or e.g.
+        # 'A2' when row 1 is frozen, 'B2' when row1+colA frozen, etc.
+        if fp and fp not in ('A1', 'A', '', None):
+            # Check the row index in the freeze coord — if it's >= 2, row 1
+            # IS frozen and we're done.
+            import re as _re
+            m = _re.match(r"^[A-Z]+(\d+)$", str(fp))
+            if m and int(m.group(1)) >= 2:
+                return  # header is frozen
+        self.fact_sheet.confirmed_findings.append(Finding(
+            criterion_id="1.3.1",
+            criterion_name="Info and Relationships",
+            wcag_level="A",
+            issue=(
+                f"{loc} has {ws.max_row} rows but the header row is not frozen — "
+                "headers disappear when the user scrolls."
+            ),
+            evidence=f"freeze_panes={ws.freeze_panes!r}; max_row={ws.max_row}.",
+            severity=Severity.MODERATE,
+            why_it_matters=(
+                "When a data table is taller than the visible area and the header row is "
+                "not frozen, screen-reader users (and sighted users) lose the column "
+                "context as soon as they scroll. WCAG 1.3.1 requires that the relationship "
+                "between data and its header be programmatically determinable; freezing "
+                "the header row preserves that relationship visually and via the "
+                "TitleRegion accessibility API."
+            ),
+            remediation_steps=[
+                f"📍 WHERE TO FIX: {loc}.",
+                "  • View → Freeze Panes → Freeze Top Row.",
+                "  • Or, click cell A2 and use View → Freeze Panes → Freeze Panes.",
+                "  • Confirm by scrolling — row 1 should remain visible at the top.",
+            ],
+            confidence_tier=ConfidenceTier.CONFIRMED,
+            confidence_label="high",
+            confidence_rationale=f"freeze_panes is {ws.freeze_panes!r}; row 1 is text but not frozen.",
+            evidence_source=EvidenceSource.XML_DIRECT,
+            location=loc,
+            remediation_id=f"xlsx_unfrozen_header_{ws.title[:20]}",
+            remediation_data={"sheet": ws.title, "freeze_panes": str(ws.freeze_panes), "max_row": ws.max_row},
+        ))
 
     # ── 2.4.2 Page Titled ────────────────────────────────────────────────────
 

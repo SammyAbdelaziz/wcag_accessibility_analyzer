@@ -425,6 +425,7 @@ class DocxAnalyzer:
         self._rule_1_4_11_non_text_contrast()  # Phase B
         self._rule_1_3_3_sensory_characteristics()  # Phase I
         self._rule_1_4_10_fixed_width_tables()  # Phase K
+        self._rule_1_3_1_table_header_marking()  # Phase M-refinements R3
 
     def _rule_1_3_3_sensory_characteristics(self):
         """WCAG 1.3.3 — flag paragraphs that reference UI elements only by
