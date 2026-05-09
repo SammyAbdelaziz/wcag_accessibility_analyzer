@@ -535,6 +535,7 @@ class PptxAnalyzer:
             if s.is_decorative:
                 continue
             location = f"{loc} — '{s.shape_name}'"
+            advisory = self._build_alt_text_advisory(s, shapes)
             if s.alt_text is None:
                 # descr attribute completely absent
                 self.fact_sheet.confirmed_findings.append(Finding(
@@ -558,6 +559,7 @@ class PptxAnalyzer:
                     location=location,
                     remediation_id=f"alt_text_{s.slide_number}_{s.shape_id}",
                     remediation_data={"slide": s.slide_number, "shape_id": s.shape_id, "shape_name": s.shape_name, "action": "set_alt_text"},
+                    advisory_payload=advisory,
                 ))
             elif s.alt_text.strip() == '':
                 # Explicitly empty — may be intended as decorative or is missing
@@ -580,7 +582,30 @@ class PptxAnalyzer:
                     location=location,
                     remediation_id=f"alt_text_{s.slide_number}_{s.shape_id}",
                     remediation_data={"slide": s.slide_number, "shape_id": s.shape_id, "shape_name": s.shape_name, "action": "set_alt_text"},
+                    advisory_payload=advisory,
                 ))
+
+    def _build_alt_text_advisory(self, shape: ShapeInfo, sibling_shapes: List[ShapeInfo]):
+        """Phase J — build advisory_payload for an image missing alt text on
+        a slide. Context = slide title + concatenated text from text-bearing
+        sibling shapes on the same slide.
+        """
+        context_parts = []
+        for sib in sibling_shapes:
+            if sib.shape_id == shape.shape_id:
+                continue
+            if sib.shape_type in ('title',) and sib.text_content:
+                context_parts.insert(0, f"Slide title: {sib.text_content.strip()}")
+            elif sib.text_content and sib.text_content.strip():
+                context_parts.append(sib.text_content.strip())
+        ctx_text = " | ".join(context_parts)[:1000]
+        return {
+            "advisory_kind": "alt_text",
+            "target": f"slide{shape.slide_number}/shape{shape.shape_id}",
+            "surface_text": "" if shape.alt_text is None else shape.alt_text,
+            "context": ctx_text,
+            "format_hint": "pptx",
+        }
 
     def _rule_1_1_1_charts(self, shapes: List[ShapeInfo], loc: str):
         for s in shapes:

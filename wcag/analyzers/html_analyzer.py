@@ -816,6 +816,41 @@ class HtmlAnalyzer:
         self._run_rendered_rules()
         return self.fact_sheet
 
+    # ── Phase J helpers ──────────────────────────────────────────────────────
+    def _advisory_context_around_tag(self, tag: str, occurrence: int,
+                                     window: int = 400) -> Dict[str, str]:
+        """Return {'src_or_href': str, 'context': str} for the Nth `<tag>`
+        in source. Used to build advisory_payload for alt-text / link-text
+        rules. Tag is matched case-insensitively. Context is plain text from
+        a window before the tag.
+        """
+        if not self._html_text:
+            return {"src_or_href": "", "context": ""}
+        pattern = re.compile(rf"<{tag}\b([^>]*)>", re.IGNORECASE)
+        matches = list(pattern.finditer(self._html_text))
+        if occurrence >= len(matches):
+            return {"src_or_href": "", "context": ""}
+        m = matches[occurrence]
+        attrs_blob = m.group(1)
+        # Pull src / href value tolerating single or double quotes
+        attr_name = "src" if tag.lower() == "img" else "href"
+        attr_match = re.search(
+            rf"\b{attr_name}\s*=\s*(?:\"([^\"]*)\"|'([^']*)')",
+            attrs_blob, re.IGNORECASE,
+        )
+        url_value = ""
+        if attr_match:
+            url_value = (attr_match.group(1) or attr_match.group(2) or "").strip()
+        # Window of raw HTML BEFORE the tag, then strip tags to get text
+        start = max(0, m.start() - window)
+        raw_window = self._html_text[start:m.start()]
+        text_only = re.sub(r"<[^>]+>", " ", raw_window)
+        text_only = re.sub(r"\s+", " ", text_only).strip()
+        # Cap context to 1000 chars per advisory_payload schema
+        if len(text_only) > 1000:
+            text_only = text_only[-1000:]
+        return {"src_or_href": url_value, "context": text_only}
+
     def _decode_html(self) -> str:
         for encoding in ("utf-8", "utf-8-sig", "cp1252", "latin-1"):
             try:
@@ -1016,6 +1051,7 @@ class HtmlAnalyzer:
                 continue
             if image.alt_text is not None:
                 continue
+            ctx = self._advisory_context_around_tag("img", image.index)
             self.fact_sheet.confirmed_findings.append(Finding(
                 criterion_id="1.1.1",
                 criterion_name="Non-text Content",
@@ -1034,6 +1070,13 @@ class HtmlAnalyzer:
                 evidence_source=EvidenceSource.DOM_DIRECT,
                 location=image.location_hint,
                 remediation_id=f"html_img_alt_{image.index}",
+                advisory_payload={
+                    "advisory_kind": "alt_text",
+                    "target": ctx["src_or_href"] or f"img[{image.index}]",
+                    "surface_text": "",
+                    "context": ctx["context"],
+                    "format_hint": "html",
+                },
             ))
 
     def _rule_2_4_4_generic_link_text(self):
@@ -1067,6 +1110,7 @@ class HtmlAnalyzer:
             if not GENERIC_LINK_TEXT.match(text):
                 continue
             
+            ctx = self._advisory_context_around_tag("a", index)
             self.fact_sheet.confirmed_findings.append(Finding(
                 criterion_id="2.4.4",
                 criterion_name="Link Purpose (In Context)",
@@ -1085,6 +1129,13 @@ class HtmlAnalyzer:
                 evidence_source=EvidenceSource.DOM_DIRECT,
                 location=f"Link {index + 1}",
                 remediation_id=f"html_link_text_{index}",
+                advisory_payload={
+                    "advisory_kind": "link_text",
+                    "target": ctx["src_or_href"] or hyperlink.url or f"a[{index}]",
+                    "surface_text": text,
+                    "context": ctx["context"],
+                    "format_hint": "html",
+                },
             ))
 
     def _rule_1_3_1_heading_hierarchy(self):

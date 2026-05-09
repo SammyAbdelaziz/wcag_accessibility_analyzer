@@ -95,6 +95,22 @@ class Finding:
     location: Optional[str] = None          # e.g. "Slide 2 — Shape 'Picture 3'"
     remediation_id: Optional[str] = None    # Machine-readable ID for apply_remediations
     remediation_data: Optional[Dict] = None # Structured data needed to apply the fix
+    advisory_payload: Optional[Dict[str, Any]] = None
+    """Phase J — LLM advisory hook. Present only when the deterministic engine
+    detects WHAT is wrong but cannot draft an ideal fix without natural-language
+    judgment (e.g. authoring alt text, rewriting generic link text, choosing a
+    descriptive heading). Downstream consumers (Copilot Studio agent, Power
+    Automate flows) can route findings with `advisory_payload` to an LLM step.
+
+    Schema:
+      advisory_kind: str  — taxonomy: "alt_text" | "link_text" | "heading_text"
+                                    | "title_text"
+      target:        str  — stable in-document reference (image src, link index,
+                            heading id, etc.) for deterministic round-tripping
+      surface_text:  str  — the current bad value (empty when missing)
+      context:       str  — surrounding text that grounds the LLM (<= 1000 chars)
+      format_hint:   str  — "html" | "docx" | "pptx" | "xlsx" | "pdf"
+    """
 
     @property
     def effort(self) -> str:
@@ -181,6 +197,7 @@ class Finding:
             "location": self.location,
             "remediation_id": self.remediation_id,
             "remediation_data": self.remediation_data,
+            "advisory_payload": self.advisory_payload,
         }
 
 

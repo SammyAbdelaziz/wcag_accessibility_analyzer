@@ -28,7 +28,7 @@ from __future__ import annotations
 import io
 import re
 import zipfile
-from typing import List, Optional
+from typing import Any, Dict, List, Optional
 from lxml import etree
 
 from wcag.models import (
@@ -648,6 +648,7 @@ class DocxAnalyzer:
             if img.is_decorative:
                 continue
             location = img.location_hint
+            advisory = self._build_alt_text_advisory(img)
             if img.alt_text is None:
                 self.fact_sheet.confirmed_findings.append(Finding(
                     criterion_id="1.1.1",
@@ -670,6 +671,7 @@ class DocxAnalyzer:
                     location=location,
                     remediation_id=f"img_alt_{img.index}",
                     remediation_data={"image_index": img.index, "action": "set_alt_text"},
+                    advisory_payload=advisory,
                 ))
             elif img.alt_text.strip() == '':
                 self.fact_sheet.confirmed_findings.append(Finding(
@@ -691,7 +693,35 @@ class DocxAnalyzer:
                     location=location,
                     remediation_id=f"img_alt_{img.index}",
                     remediation_data={"image_index": img.index, "action": "set_alt_text"},
+                    advisory_payload=advisory,
                 ))
+
+    def _build_alt_text_advisory(self, img) -> Dict[str, Any]:
+        """Phase J — build advisory_payload for an image missing alt text.
+
+        Pulls surrounding paragraph text (image's own paragraph + 2 before
+        + 2 after) so an LLM can draft a context-aware description.
+        """
+        # Parse "Inline in paragraph 5" / "Anchored near paragraph 5"
+        import re as _re
+        m = _re.search(r"paragraph\s+(\d+)", img.location_hint or "")
+        ctx_text = ""
+        if m and self.fact_sheet.paragraphs:
+            target_idx = int(m.group(1)) - 1  # location_hint is 1-based
+            paragraphs = self.fact_sheet.paragraphs
+            lo = max(0, target_idx - 2)
+            hi = min(len(paragraphs), target_idx + 3)
+            ctx_text = " ".join(
+                p.text.strip() for p in paragraphs[lo:hi]
+                if p.text and p.text.strip()
+            )[:1000]
+        return {
+            "advisory_kind": "alt_text",
+            "target": f"img[{img.index}]",
+            "surface_text": "" if img.alt_text is None else img.alt_text,
+            "context": ctx_text,
+            "format_hint": "docx",
+        }
 
     def _rule_1_3_1_tables(self):
         for tbl in (self.fact_sheet.tables or []):
