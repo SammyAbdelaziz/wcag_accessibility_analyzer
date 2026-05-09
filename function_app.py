@@ -17,20 +17,43 @@ import base64
 import logging
 from typing import Optional
 
-from wcag.analyzers.pptx_analyzer import PptxAnalyzer
-from wcag.analyzers.docx_analyzer import DocxAnalyzer
-from wcag.analyzers.html_analyzer import HtmlAnalyzer
-from wcag.analyzers.pdf_analyzer import PdfAnalyzer
-from wcag.analyzers.xlsx_analyzer import XlsxAnalyzer
-from wcag.analyzers.ocr_analyzer import OcrAnalyzer
+# Lazy imports: heavy analyzer/remediator modules (lxml, pikepdf, openpyxl,
+# python-pptx, python-docx, pytesseract, pdf2image, etc.) are imported inside
+# the route handlers based on detected file type. This keeps cold-start cost
+# proportional to a single request's needs instead of the union of all formats.
 from wcag.file_types import detect_type
-from wcag.remediators.pptx_remediator import PptxRemediator
-from wcag.remediators.docx_remediator import DocxRemediator
 from wcag.models import FactSheet, RemediationResult
 
 app = func.FunctionApp(http_auth_level=func.AuthLevel.ANONYMOUS)
 
 MAX_FILE_SIZE = 20 * 1024 * 1024  # 20 MB
+
+
+def _build_analyzer(file_type: str, file_bytes: bytes, filename: str):
+    """Lazily import and instantiate the analyzer for a given file type."""
+    if file_type == 'pptx':
+        from wcag.analyzers.pptx_analyzer import PptxAnalyzer
+        return PptxAnalyzer(file_bytes, filename)
+    if file_type == 'docx':
+        from wcag.analyzers.docx_analyzer import DocxAnalyzer
+        return DocxAnalyzer(file_bytes, filename)
+    if file_type == 'pdf':
+        from wcag.analyzers.pdf_analyzer import PdfAnalyzer
+        return PdfAnalyzer(file_bytes, filename)
+    if file_type == 'xlsx':
+        from wcag.analyzers.xlsx_analyzer import XlsxAnalyzer
+        return XlsxAnalyzer(file_bytes, filename)
+    from wcag.analyzers.html_analyzer import HtmlAnalyzer
+    return HtmlAnalyzer(file_bytes, filename)
+
+
+def _build_remediator(file_type: str, file_bytes: bytes):
+    """Lazily import and instantiate the remediator for a given file type."""
+    if file_type == 'pptx':
+        from wcag.remediators.pptx_remediator import PptxRemediator
+        return PptxRemediator(file_bytes)
+    from wcag.remediators.docx_remediator import DocxRemediator
+    return DocxRemediator(file_bytes)
 
 
 def _get_file_from_request(req: func.HttpRequest):
@@ -85,20 +108,12 @@ def analyze(req: func.HttpRequest) -> func.HttpResponse:
         )
 
     try:
-        if file_type == 'pptx':
-            analyzer = PptxAnalyzer(file_bytes, filename)
-        elif file_type == 'docx':
-            analyzer = DocxAnalyzer(file_bytes, filename)
-        elif file_type == 'pdf':
-            analyzer = PdfAnalyzer(file_bytes, filename)
-        elif file_type == 'xlsx':
-            analyzer = XlsxAnalyzer(file_bytes, filename)
-        else:
-            analyzer = HtmlAnalyzer(file_bytes, filename)
+        analyzer = _build_analyzer(file_type, file_bytes, filename)
         fact_sheet: FactSheet = analyzer.analyze()
 
         # Layer 3: OCR analysis — silently skipped if LibreOffice/Tesseract absent
         if file_type in ('pptx', 'docx'):
+            from wcag.analyzers.ocr_analyzer import OcrAnalyzer
             ocr = OcrAnalyzer(file_bytes, filename, fact_sheet)
             ocr.run()
 
@@ -184,10 +199,7 @@ def remediate(req: func.HttpRequest) -> func.HttpResponse:
 
     # Re-analyze to get Finding objects (fact_sheet_json is for context only)
     try:
-        if file_type == 'pptx':
-            analyzer = PptxAnalyzer(file_bytes, filename)
-        else:
-            analyzer = DocxAnalyzer(file_bytes, filename)
+        analyzer = _build_analyzer(file_type, file_bytes, filename)
         fact_sheet = analyzer.analyze()
     except Exception as e:
         return func.HttpResponse(
@@ -198,10 +210,7 @@ def remediate(req: func.HttpRequest) -> func.HttpResponse:
     all_findings = fact_sheet.confirmed_findings + fact_sheet.possible_findings
 
     try:
-        if file_type == 'pptx':
-            remediator = PptxRemediator(file_bytes)
-        else:
-            remediator = DocxRemediator(file_bytes)
+        remediator = _build_remediator(file_type, file_bytes)
         result: RemediationResult = remediator.apply(
             findings=all_findings,
             remediation_ids=remediation_ids,
