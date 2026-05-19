@@ -1,0 +1,7 @@
+# Bridge runtime deps. Install into a local venv only.
+# DO NOT add these to the project-root requirements.txt.
+python-dotenv>=1.0.0
+msal>=1.28.0
+aiohttp>=3.9.0
+microsoft-agents-activity>=0.1.0
+microsoft-agents-copilotstudio-client>=0.1.0

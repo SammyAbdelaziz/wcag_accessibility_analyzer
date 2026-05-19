@@ -21,6 +21,7 @@ from typing import List, Dict, Optional, Any
 from lxml import etree
 
 from wcag.models import Finding, RemediationResult
+from wcag.common.safe_xml import SAFE_XML_PARSER
 
 W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
 WP = "http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"
@@ -90,6 +91,34 @@ class DocxRemediator:
                             result.applied_remediations.append(rid)
                         else:
                             result.skipped_remediations.append(rid)
+                    elif action == 'fix_heading_hierarchy':
+                        self._apply_fix_heading_hierarchy(file_cache, rdata)
+                        result.applied_remediations.append(rid)
+                    elif action in ('remove_empty_paras_use_spacing',
+                                    'remove_spacing_paras_use_formatting'):
+                        removed = self._apply_remove_paragraphs(file_cache, rdata)
+                        if removed > 0:
+                            result.applied_remediations.append(rid)
+                        else:
+                            result.skipped_remediations.append(rid)
+                    elif action == 'increase_font_size':
+                        bumped = self._apply_increase_font_size(file_cache, rdata)
+                        if bumped > 0:
+                            result.applied_remediations.append(rid)
+                        else:
+                            result.skipped_remediations.append(rid)
+                    elif action == 'improve_text_spacing':
+                        adjusted = self._apply_improve_text_spacing(file_cache, rdata)
+                        if adjusted > 0:
+                            result.applied_remediations.append(rid)
+                        else:
+                            result.skipped_remediations.append(rid)
+                    elif action == 'set_content_control_titles':
+                        named = self._apply_set_content_control_titles(file_cache, rdata)
+                        if named > 0:
+                            result.applied_remediations.append(rid)
+                        else:
+                            result.skipped_remediations.append(rid)
                     else:
                         # replace_checkboxes and other structural changes: skip (human judgment needed)
                         result.skipped_remediations.append(rid)
@@ -112,7 +141,7 @@ class DocxRemediator:
         path = 'word/document.xml'
         if path not in cache:
             raise ValueError("word/document.xml not found")
-        root = etree.fromstring(cache[path])
+        root = etree.fromstring(cache[path], SAFE_XML_PARSER)
 
         # Find the Nth docPr element in order
         all_docPr = root.findall(f'.//{{{WP}}}docPr')
@@ -127,7 +156,7 @@ class DocxRemediator:
         path = 'word/document.xml'
         if path not in cache:
             raise ValueError("word/document.xml not found")
-        root = etree.fromstring(cache[path])
+        root = etree.fromstring(cache[path], SAFE_XML_PARSER)
         body = root.find(f'{{{W}}}body')
         if body is None:
             raise ValueError("body not found")
@@ -167,7 +196,7 @@ class DocxRemediator:
         path = 'word/document.xml'
         if path not in cache:
             raise ValueError("word/document.xml not found")
-        root = etree.fromstring(cache[path])
+        root = etree.fromstring(cache[path], SAFE_XML_PARSER)
         body = root.find(f'{{{W}}}body')
         if body is None:
             raise ValueError("body not found")
@@ -205,7 +234,7 @@ class DocxRemediator:
         path = 'docProps/core.xml'
         if path not in cache:
             raise ValueError("docProps/core.xml not found")
-        root = etree.fromstring(cache[path])
+        root = etree.fromstring(cache[path], SAFE_XML_PARSER)
         title_el = root.find(f'{{{DC}}}title')
         if title_el is None:
             title_el = etree.SubElement(root, f'{{{DC}}}title')
@@ -217,7 +246,7 @@ class DocxRemediator:
         path = 'word/settings.xml'
         if path not in cache:
             raise ValueError("word/settings.xml not found")
-        root = etree.fromstring(cache[path])
+        root = etree.fromstring(cache[path], SAFE_XML_PARSER)
         # Find or create w:lang element at document defaults level
         lang_el = root.find(f'.//{{{W}}}lang')
         if lang_el is None:
@@ -231,7 +260,7 @@ class DocxRemediator:
         path = 'word/document.xml'
         if path not in cache:
             raise ValueError("word/document.xml not found")
-        root = etree.fromstring(cache[path])
+        root = etree.fromstring(cache[path], SAFE_XML_PARSER)
         body = root.find(f'{{{W}}}body')
         if body is None:
             raise ValueError("body not found")
@@ -322,7 +351,7 @@ class DocxRemediator:
         path = 'word/document.xml'
         if path not in cache:
             raise ValueError("word/document.xml not found")
-        root = etree.fromstring(cache[path])
+        root = etree.fromstring(cache[path], SAFE_XML_PARSER)
         body = root.find(f'{{{W}}}body')
         if body is None:
             raise ValueError("body not found")
@@ -374,3 +403,375 @@ class DocxRemediator:
         if fixed > 0:
             cache[path] = etree.tostring(root, xml_declaration=True, encoding='UTF-8', standalone=True)
         return fixed
+    # ── Heading hierarchy fix (WCAG 1.3.1) ───────────────────────────────────
+
+    def _apply_fix_heading_hierarchy(self, cache: Dict[str, bytes], rdata: dict):
+        """Promote each violating paragraph to its analyzer-computed
+        ``expected_level`` by rewriting ``w:pStyle`` to ``Heading N``.
+
+        ``remediation_data`` must contain a ``violations`` list of dicts with
+        ``paragraph_index`` and ``expected_level`` keys (as emitted by the
+        analyzer). Each level must resolve to 1-6 inclusive.
+        """
+        violations = rdata.get('violations') or []
+        if not violations:
+            raise ValueError("fix_heading_hierarchy requires non-empty 'violations'")
+
+        path = 'word/document.xml'
+        if path not in cache:
+            raise ValueError("word/document.xml not found")
+        root = etree.fromstring(cache[path], SAFE_XML_PARSER)
+        body = root.find(f'{{{W}}}body')
+        if body is None:
+            raise ValueError("body not found")
+
+        paras = [child for child in body if child.tag == f'{{{W}}}p']
+
+        applied = 0
+        for v in violations:
+            try:
+                idx = int(v['paragraph_index'])
+                expected = int(v['expected_level'])
+            except (KeyError, TypeError, ValueError) as e:
+                raise ValueError(f"Invalid violation entry: {v} ({e})")
+            if not 1 <= expected <= 6:
+                raise ValueError(
+                    f"expected_level {expected} out of range 1-6 for paragraph {idx}"
+                )
+            if not 0 <= idx < len(paras):
+                raise ValueError(
+                    f"paragraph_index {idx} out of range (have {len(paras)})"
+                )
+
+            p = paras[idx]
+            pPr = p.find(f'{{{W}}}pPr')
+            if pPr is None:
+                pPr = etree.Element(f'{{{W}}}pPr')
+                p.insert(0, pPr)
+            pStyle = pPr.find(f'{{{W}}}pStyle')
+            if pStyle is None:
+                pStyle = etree.SubElement(pPr, f'{{{W}}}pStyle')
+                pPr.insert(0, pStyle)
+            pStyle.set(f'{{{W}}}val', f'Heading {expected}')
+            applied += 1
+
+        if applied > 0:
+            cache[path] = etree.tostring(
+                root, xml_declaration=True, encoding='UTF-8', standalone=True
+            )
+
+    # ── Empty / whitespace paragraph removal (WCAG 1.3.2) ────────────────────
+
+    def _apply_remove_paragraphs(self, cache: Dict[str, bytes], rdata: dict) -> int:
+        """Remove body-level paragraphs at the given indices.
+
+        Used for both ``remove_empty_paras_use_spacing`` (truly empty <w:p>
+        elements) and ``remove_spacing_paras_use_formatting`` (paragraphs that
+        contain only whitespace runs). The remover refuses to drop a paragraph
+        whose visible text is non-empty as a safety check, even if the analyzer
+        marked it — this prevents data loss if a stale fact sheet is replayed.
+
+        Returns the number of paragraphs actually removed.
+        """
+        indices = rdata.get('paragraph_indices') or []
+        if not indices:
+            return 0
+
+        path = 'word/document.xml'
+        if path not in cache:
+            raise ValueError("word/document.xml not found")
+        root = etree.fromstring(cache[path], SAFE_XML_PARSER)
+        body = root.find(f'{{{W}}}body')
+        if body is None:
+            raise ValueError("body not found")
+
+        paras = [child for child in body if child.tag == f'{{{W}}}p']
+
+        # Validate and de-duplicate, then process in reverse so earlier indices
+        # remain stable as we delete.
+        unique_sorted = sorted({int(i) for i in indices}, reverse=True)
+        removed = 0
+        for idx in unique_sorted:
+            if not 0 <= idx < len(paras):
+                # Out-of-range entries are skipped silently — common when the
+                # analyzer ran on a slightly different revision of the file.
+                continue
+            p = paras[idx]
+            # Safety: only delete if the visible text is empty/whitespace.
+            text_runs = p.findall(f'.//{{{W}}}t')
+            visible = ''.join((t.text or '') for t in text_runs)
+            if visible.strip():
+                continue
+            body.remove(p)
+            removed += 1
+
+        if removed > 0:
+            cache[path] = etree.tostring(
+                root, xml_declaration=True, encoding='UTF-8', standalone=True
+            )
+        return removed
+
+    # ── Font size bump (WCAG 1.4.4) ──────────────────────────────────────────
+
+    def _apply_increase_font_size(self, cache: Dict[str, bytes], rdata: dict) -> int:
+        """Raise the font size on flagged paragraphs to meet a minimum.
+
+        Strategy: for each paragraph in ``paragraph_indices``, find every run
+        with an explicit ``w:rPr/w:sz`` whose value is below ``min_size`` and
+        rewrite it to the target. We deliberately do NOT add ``w:sz`` to runs
+        that don't already declare one — those inherit from a paragraph/style
+        and modifying them would silently override the user's stylesheet.
+
+        ``w:sz`` is measured in half-points (e.g. 22 == 11pt), per OOXML spec.
+
+        Recognized keys in ``remediation_data``:
+          - ``paragraph_indices`` (required): body paragraphs to consider
+          - ``min_size`` (optional, default 11): floor in whole points
+          - ``target_pt`` (optional, default ``min_size``): the size we bump to
+        """
+        indices = rdata.get('paragraph_indices') or []
+        if not indices:
+            return 0
+        try:
+            min_size = int(rdata.get('min_size', 11))
+        except (TypeError, ValueError):
+            min_size = 11
+        try:
+            target_pt = int(rdata.get('target_pt', min_size))
+        except (TypeError, ValueError):
+            target_pt = min_size
+        if target_pt < min_size:
+            target_pt = min_size
+        threshold_halfpt = min_size * 2
+        target_halfpt = target_pt * 2
+
+        path = 'word/document.xml'
+        if path not in cache:
+            raise ValueError("word/document.xml not found")
+        root = etree.fromstring(cache[path], SAFE_XML_PARSER)
+        body = root.find(f'{{{W}}}body')
+        if body is None:
+            raise ValueError("body not found")
+
+        paras = [c for c in body if c.tag == f'{{{W}}}p']
+
+        bumped = 0
+        for idx in {int(i) for i in indices}:
+            if not 0 <= idx < len(paras):
+                continue
+            p = paras[idx]
+            for r in p.findall(f'{{{W}}}r'):
+                rPr = r.find(f'{{{W}}}rPr')
+                if rPr is None:
+                    continue
+                # w:sz controls regular text; w:szCs is for complex scripts.
+                for sz_tag in (f'{{{W}}}sz', f'{{{W}}}szCs'):
+                    sz_el = rPr.find(sz_tag)
+                    if sz_el is None:
+                        continue
+                    try:
+                        current = int(sz_el.get(f'{{{W}}}val') or '0')
+                    except ValueError:
+                        continue
+                    if 0 < current < threshold_halfpt:
+                        sz_el.set(f'{{{W}}}val', str(target_halfpt))
+                        bumped += 1
+
+        if bumped > 0:
+            cache[path] = etree.tostring(
+                root, xml_declaration=True, encoding='UTF-8', standalone=True
+            )
+        return bumped
+
+    # ── Text spacing (WCAG 1.4.12) ───────────────────────────────────────────
+
+    def _apply_improve_text_spacing(self, cache: Dict[str, bytes], rdata: dict) -> int:
+        """Loosen tight paragraph line spacing and zero out negative letter
+        spacing on the flagged paragraphs.
+
+        Strategy (per paragraph in ``paragraph_indices``):
+          1. Ensure ``w:pPr/w:spacing`` exists.
+          2. Set ``@w:line`` to at least ``target_line_height * 240`` and
+             ``@w:lineRule="auto"``. The 240ths-of-a-line unit is what
+             ``lineRule="auto"`` requires; 360 == 1.5×, 480 == 2.0×.
+          3. For every run in the paragraph, if ``w:rPr/w:spacing/@w:val``
+             (character spacing) is negative, set it to ``0``.
+
+        We only loosen — never tighten. If the paragraph is already at or above
+        the target, nothing changes for that paragraph.
+
+        Recognized keys in ``remediation_data``:
+          - ``paragraph_indices`` (required)
+          - ``min_line_height`` (optional, default 1.15) — the WCAG floor
+          - ``target_line_height`` (optional, default ``max(1.5, min_line_height)``)
+            — the value we write (more generous than the floor by default)
+        """
+        indices = rdata.get('paragraph_indices') or []
+        if not indices:
+            return 0
+        try:
+            min_lh = float(rdata.get('min_line_height', 1.15))
+        except (TypeError, ValueError):
+            min_lh = 1.15
+        try:
+            target_lh = float(
+                rdata.get('target_line_height', max(1.5, min_lh))
+            )
+        except (TypeError, ValueError):
+            target_lh = max(1.5, min_lh)
+        if target_lh < min_lh:
+            target_lh = min_lh
+        target_units = int(round(target_lh * 240))
+
+        path = 'word/document.xml'
+        if path not in cache:
+            raise ValueError("word/document.xml not found")
+        root = etree.fromstring(cache[path], SAFE_XML_PARSER)
+        body = root.find(f'{{{W}}}body')
+        if body is None:
+            raise ValueError("body not found")
+
+        paras = [c for c in body if c.tag == f'{{{W}}}p']
+
+        adjusted = 0
+        for idx in {int(i) for i in indices}:
+            if not 0 <= idx < len(paras):
+                continue
+            p = paras[idx]
+            pPr = p.find(f'{{{W}}}pPr')
+            if pPr is None:
+                pPr = etree.Element(f'{{{W}}}pPr')
+                p.insert(0, pPr)
+            spacing = pPr.find(f'{{{W}}}spacing')
+            if spacing is None:
+                spacing = etree.SubElement(pPr, f'{{{W}}}spacing')
+
+            existing_rule = spacing.get(f'{{{W}}}lineRule', 'auto')
+            try:
+                existing_line = int(spacing.get(f'{{{W}}}line') or '0')
+            except ValueError:
+                existing_line = 0
+
+            paragraph_touched = False
+            # Only loosen if existing setting is below the target on the
+            # auto scale. For exact/atLeast rules, the unit is twips (1/20 pt)
+            # — always switch to auto so the absolute value below is comparable.
+            needs_update = (
+                existing_rule != 'auto'
+                or existing_line < target_units
+            )
+            if needs_update:
+                spacing.set(f'{{{W}}}line', str(target_units))
+                spacing.set(f'{{{W}}}lineRule', 'auto')
+                paragraph_touched = True
+
+            # Zero-out negative character spacing on every run.
+            for r in p.findall(f'{{{W}}}r'):
+                rPr = r.find(f'{{{W}}}rPr')
+                if rPr is None:
+                    continue
+                rsp = rPr.find(f'{{{W}}}spacing')
+                if rsp is None:
+                    continue
+                try:
+                    val = int(rsp.get(f'{{{W}}}val') or '0')
+                except ValueError:
+                    continue
+                if val < 0:
+                    rsp.set(f'{{{W}}}val', '0')
+                    paragraph_touched = True
+
+            if paragraph_touched:
+                adjusted += 1
+
+        if adjusted > 0:
+            cache[path] = etree.tostring(
+                root, xml_declaration=True, encoding='UTF-8', standalone=True
+            )
+        return adjusted
+
+    # ── Content control titles (WCAG 4.1.2) ──────────────────────────────────
+
+    def _apply_set_content_control_titles(
+        self,
+        cache: Dict[str, bytes],
+        rdata: dict,
+    ) -> int:
+        """Assign placeholder ``w:alias`` titles to unnamed content controls.
+
+        This is a partial-value fix: the analyzer flags every ``w:sdt`` that
+        lacks both ``w:alias`` and ``w:tag``. A real, descriptive title needs
+        a human, but giving each control a stable name like ``"Text 1"`` or
+        ``"Checkbox 2"`` removes the screen-reader "no name" announcement and
+        produces unique identifiers for assistive tech.
+
+        Callers can override per-control titles by passing
+        ``titles`` — a dict keyed by control index (string OR int) — in
+        ``remediation_data``. Missing entries fall back to the
+        ``f"{Type} {index+1}"`` default.
+        """
+        controls = rdata.get('controls') or []
+        if not controls:
+            return 0
+        overrides = rdata.get('titles') or {}
+        # Normalize override keys to int for easy lookup.
+        normalized_overrides: Dict[int, str] = {}
+        for k, v in overrides.items():
+            try:
+                normalized_overrides[int(k)] = str(v)
+            except (TypeError, ValueError):
+                continue
+
+        path = 'word/document.xml'
+        if path not in cache:
+            raise ValueError("word/document.xml not found")
+        root = etree.fromstring(cache[path], SAFE_XML_PARSER)
+
+        all_sdts = root.findall(f'.//{{{W}}}sdt')
+        targets_by_index: Dict[int, dict] = {}
+        for entry in controls:
+            try:
+                idx = int(entry.get('index'))
+            except (AttributeError, TypeError, ValueError):
+                continue
+            targets_by_index[idx] = entry
+
+        named = 0
+        for idx, entry in targets_by_index.items():
+            if not 0 <= idx < len(all_sdts):
+                continue
+            sdt = all_sdts[idx]
+            sdtPr = sdt.find(f'{{{W}}}sdtPr')
+            if sdtPr is None:
+                # Insert an sdtPr at the top of the sdt element.
+                sdtPr = etree.Element(f'{{{W}}}sdtPr')
+                sdt.insert(0, sdtPr)
+
+            existing_alias = sdtPr.find(f'{{{W}}}alias')
+            existing_val = (
+                existing_alias.get(f'{{{W}}}val', '').strip()
+                if existing_alias is not None
+                else ''
+            )
+            if existing_val:
+                # Already named — defensive: never overwrite an existing label.
+                continue
+
+            ctype = str(entry.get('type', 'content control')).strip() or 'content control'
+            default_title = f"{ctype.title()} {idx + 1}"
+            title = normalized_overrides.get(idx, default_title).strip()
+            if not title:
+                title = default_title
+
+            if existing_alias is None:
+                alias_el = etree.SubElement(sdtPr, f'{{{W}}}alias')
+            else:
+                alias_el = existing_alias
+            alias_el.set(f'{{{W}}}val', title)
+            named += 1
+
+        if named > 0:
+            cache[path] = etree.tostring(
+                root, xml_declaration=True, encoding='UTF-8', standalone=True
+            )
+        return named

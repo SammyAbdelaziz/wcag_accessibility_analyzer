@@ -1075,8 +1075,18 @@ class HtmlFixtureRegressionTests(unittest.TestCase):
     def test_customer_dashboard_fixture_stays_clean(self):
         fact_sheet = analyze_html_fixture("customer_dashboard_accessible.html")
 
-        self.assertEqual([], fact_sheet.confirmed_findings)
-        self.assertEqual([], fact_sheet.possible_findings)
+        # The fixture is designed to be AA-clean. AAA rules (1.4.6 contrast 7:1,
+        # 2.5.5 44px targets, 2.4.10 long-content section headings, etc.) are
+        # intentionally stricter and may fire on AA-compliant content. Exclude
+        # them from this baseline assertion.
+        non_aaa_confirmed = [
+            f for f in fact_sheet.confirmed_findings if (f.wcag_level or "").upper() != "AAA"
+        ]
+        non_aaa_possible = [
+            f for f in fact_sheet.possible_findings if (f.wcag_level or "").upper() != "AAA"
+        ]
+        self.assertEqual([], non_aaa_confirmed)
+        self.assertEqual([], non_aaa_possible)
         self.assertEqual(fact_sheet.document_title, "Customer Success Dashboard")
         self.assertEqual(fact_sheet.document_language, "en")
 

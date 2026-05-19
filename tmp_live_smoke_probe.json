@@ -1,0 +1,32 @@
+{
+  "timestamp": "2026-05-14T10:03:05",
+  "resourceGroup": "rg-wcag-analyzer",
+  "containerApp": "ca-wcag-1965",
+  "image": "acrwcag1965.azurecr.io/wcag-analyzer@sha256:a88d40b2d9c0bd458b553a2e220cc2ecb0b3465e0e48de9e3a336c0a1deef5f9",
+  "appUrl": "https://ca-wcag-1965.graybay-4e80eca5.eastus2.azurecontainerapps.io",
+  "analyzeUrl": "https://ca-wcag-1965.graybay-4e80eca5.eastus2.azurecontainerapps.io/api/analyze",
+  "containerStatus": {
+    "fqdn": "ca-wcag-1965.graybay-4e80eca5.eastus2.azurecontainerapps.io",
+    "image": "acrwcag1965.azurecr.io/wcag-analyzer:v20260511-htmlpdfxlsx",
+    "revision": "ca-wcag-1965--0000004",
+    "runningStatus": "Running"
+  },
+  "smokeResults": [
+    {
+      "file": "sample.docx",
+      "fileType": "docx",
+      "findingsCount": 3,
+      "confirmedCount": 3,
+      "possibleCount": 0,
+      "status": "passed"
+    },
+    {
+      "file": "sample.pptx",
+      "fileType": "pptx",
+      "findingsCount": 1,
+      "confirmedCount": 1,
+      "possibleCount": 0,
+      "status": "passed"
+    }
+  ]
+}

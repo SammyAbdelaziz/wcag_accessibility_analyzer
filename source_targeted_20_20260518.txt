@@ -1,0 +1,12 @@
+....................                                                     [100%]
+============================== warnings summary ===============================
+wcag\analyzers\html_analyzer.py:126
+  C:\Users\sabdelaziz\Desktop\wcag-container-extract\wcag-public-work\wcag\analyzers\html_analyzer.py:126: DeprecationWarning: invalid escape sequence '\s'
+    text_nodes_script = """
+
+wcag\analyzers\html_analyzer.py:176
+  C:\Users\sabdelaziz\Desktop\wcag-container-extract\wcag-public-work\wcag\analyzers\html_analyzer.py:176: DeprecationWarning: invalid escape sequence '\s'
+    reflow_script = """
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+20 passed, 2 warnings in 43.59s

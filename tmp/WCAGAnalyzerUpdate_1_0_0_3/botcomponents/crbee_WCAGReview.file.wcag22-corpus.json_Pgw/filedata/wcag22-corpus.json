@@ -1,0 +1,733 @@
+[
+  {
+    "id": "wcag22-overview",
+    "title": "WCAG 2.2 Overview",
+    "content": "WCAG 2.2 organizes accessibility guidance into principles, guidelines, and testable success criteria. Conformance levels are A, AA, and AAA. This proof of concept should treat WCAG 2.2 as the normative source and use supporting material only to explain criteria, not to replace them.",
+    "url": "https://www.w3.org/TR/WCAG22/",
+    "tags": ["wcag", "overview", "normative"],
+    "product": "WCAG 2.2",
+    "topic": "overview",
+    "sourceTier": "community",
+    "sourceType": "w3c",
+    "lastUpdated": "2024-12-12",
+    "excerptHints": [
+      "WCAG 2.2 provides principles, guidelines, and success criteria with levels A, AA, and AAA.",
+      "The main WCAG 2.2 document is the normative source for conformance-related requirements."
+    ]
+  },
+  {
+    "id": "1.1.1",
+    "title": "1.1.1 Non-text Content",
+    "content": "Provide a text alternative for non-text content so users can understand purpose or information through other modalities. Controls and inputs need names that describe purpose, and decorative images should be ignorable by assistive technology.",
+    "url": "https://www.w3.org/TR/WCAG22/",
+    "anchor": "#non-text-content",
+    "tags": ["wcag", "criterion", "level-a", "images", "text-alternatives", "perceivable"],
+    "product": "WCAG 2.2",
+    "topic": "images",
+    "sourceTier": "community",
+    "sourceType": "w3c",
+    "lastUpdated": "2024-12-12",
+    "excerptHints": [
+      "Non-text content needs a text alternative that serves the equivalent purpose.",
+      "Controls and inputs need names that describe purpose."
+    ]
+  },
+  {
+    "id": "1.1.1-docx",
+    "title": "1.1.1 Non-text Content — Word Documents (DOCX)",
+    "content": "In Word documents, every inserted image, SmartArt, chart, and shape must have alt text. To add alt text in Word: right-click the object → Edit Alt Text, or use the Alt Text pane (Review → Check Accessibility). Decorative images should be marked 'Mark as decorative' in the Alt Text pane — Word will set an empty description and add the decorative flag in the underlying XML (wp:docPr with descr='' and decorative='1'). Common failures: (1) Images inserted via copy-paste without alt text. (2) SmartArt or charts with auto-generated alt text like 'Chart 1' that doesn't describe the data. (3) Screenshots of text pasted as images without text alternatives. (4) Company logos without alt text. Test procedure: Open the document in Word, run Review → Check Accessibility. All images should show either descriptive alt text or the decorative flag. In the XML, check for wp:docPr elements — each image element should have a descr attribute with meaningful text or decorative='1'. Pass example: An image of a revenue chart has alt text 'Bar chart showing Q3 revenue by region: North $2.1M, South $1.8M, East $1.5M, West $0.9M.' Fail example: A chart has alt text 'Chart' or no alt text at all.",
+    "url": "https://support.microsoft.com/en-us/office/add-alternative-text-to-a-shape-picture-chart-smartart-graphic-or-other-object-44989b2a-903c-4d9a-b742-6a75b451c669",
+    "tags": ["wcag", "1.1.1", "docx", "word", "images", "alt-text", "charts", "smartart", "perceivable"],
+    "product": "WCAG 2.2",
+    "topic": "images",
+    "sourceTier": "microsoft",
+    "sourceType": "learn",
+    "lastUpdated": "2026-04-20",
+    "excerptHints": [
+      "Every image, chart, SmartArt, and shape in a Word document must have alt text or be marked decorative.",
+      "Use Review → Check Accessibility to find images missing alt text."
+    ]
+  },
+  {
+    "id": "1.1.1-pptx",
+    "title": "1.1.1 Non-text Content — PowerPoint Presentations (PPTX)",
+    "content": "In PowerPoint, every image, icon, chart, SmartArt, shape with meaning, and embedded video thumbnail must have alt text. To add: right-click object → Edit Alt Text, or use the Alt Text pane. Decorative images should be marked 'Mark as decorative.' Critical PPTX-specific issues: (1) Background images set via slide design are invisible to screen readers and cannot have alt text — move essential content to a foreground object with alt text instead. (2) Grouped shapes need group-level alt text describing the combined meaning, not individual alt text on each shape. (3) Icons from the Microsoft icon library default to the icon name (e.g. 'Lightbulb') which may not describe the purpose — update to describe the meaning in context (e.g. 'Idea: consider hybrid deployment'). (4) Charts created in PowerPoint need alt text describing the data trend, not just 'Chart.' (5) Slide thumbnails used as navigation in kiosk mode need descriptive text. Test procedure: Run the PowerPoint Accessibility Checker (Review → Check Accessibility). Check each slide in the Selection Pane (Home → Arrange → Selection Pane) to verify reading order includes all meaningful objects and each has alt text. Pass example: A photo on a team intro slide has alt text 'Photo of the Engineering team at the Q3 offsite in Seattle, October 2025.' Fail example: A data chart has alt text 'Picture 7' or is missing alt text entirely.",
+    "url": "https://support.microsoft.com/en-us/office/make-your-powerpoint-presentations-accessible-6f7772b2-2f33-4bd2-8ca7-dae3b2b3ef25",
+    "tags": ["wcag", "1.1.1", "pptx", "powerpoint", "images", "alt-text", "charts", "icons", "perceivable"],
+    "product": "WCAG 2.2",
+    "topic": "images",
+    "sourceTier": "microsoft",
+    "sourceType": "learn",
+    "lastUpdated": "2026-04-20",
+    "excerptHints": [
+      "Every image, chart, icon, and meaningful shape in PowerPoint must have alt text or be marked decorative.",
+      "Background images in slide designs are invisible to screen readers."
+    ]
+  },
+  {
+    "id": "1.3.1",
+    "title": "1.3.1 Info and Relationships",
+    "content": "Information, structure, and relationships conveyed visually should also be programmatically determinable or available in text. Use semantic headings, labels, lists, tables, and form structure so assistive technologies can expose the same relationships.",
+    "url": "https://www.w3.org/TR/WCAG22/",
+    "anchor": "#info-and-relationships",
+    "tags": ["wcag", "criterion", "level-a", "structure", "headings", "forms", "perceivable"],
+    "product": "WCAG 2.2",
+    "topic": "structure",
+    "sourceTier": "community",
+    "sourceType": "w3c",
+    "lastUpdated": "2024-12-12",
+    "excerptHints": [
+      "Information, structure, and relationships should be programmatically determinable.",
+      "Semantic markup helps preserve relationships for assistive technology."
+    ]
+  },
+  {
+    "id": "1.3.1-docx-headings",
+    "title": "1.3.1 Heading Structure in Word Documents (DOCX)",
+    "content": "Word documents must use built-in Heading styles (Heading 1, Heading 2, Heading 3, etc.) for all section titles and subsections. Do NOT use bold or large font size on Normal-styled paragraphs to simulate headings — screen readers will not recognize them as headings. Common failures in DOCX: (1) All text is styled as 'Normal' with manual bold/size changes to create visual headings. (2) Heading levels skip (e.g., Heading 1 directly to Heading 3 with no Heading 2). (3) Heading styles used for visual formatting on non-heading text (e.g., applying Heading 1 to a decorative quote). (4) Table of Contents generated from manual formatting instead of heading styles. In the XML (document.xml), headings are represented as w:pStyle with val='Heading1', 'Heading2', etc. If paragraphs use w:pStyle val='Normal' with w:b (bold) and w:sz (font size) overrides, they are visually styled headings but structurally invisible. Test procedure: In Word, open the Navigation Pane (View → Navigation Pane). All section headings should appear in the pane in correct hierarchy. If the pane is empty or missing sections, headings are not properly styled. Alternatively, use Review → Check Accessibility. Pass example: Document has a clear hierarchy — Heading 1 for title, Heading 2 for major sections, Heading 3 for subsections, visible in the Navigation Pane. Fail example: Navigation Pane is empty because all text uses Normal style with manual bold formatting.",
+    "url": "https://support.microsoft.com/en-us/office/add-a-heading-3eb8b917-56dc-4a17-891a-a026b2c790f2",
+    "tags": ["wcag", "1.3.1", "docx", "word", "headings", "structure", "navigation-pane", "perceivable"],
+    "product": "WCAG 2.2",
+    "topic": "structure",
+    "sourceTier": "microsoft",
+    "sourceType": "learn",
+    "lastUpdated": "2026-04-20",
+    "excerptHints": [
+      "Use Word's built-in Heading styles, not manual bold or font size changes.",
+      "Check the Navigation Pane to verify heading hierarchy."
+    ]
+  },
+  {
+    "id": "1.3.1-docx-tables",
+    "title": "1.3.1 Table Structure in Word Documents (DOCX)",
+    "content": "Tables in Word documents must have a defined header row so screen readers can announce column headers when navigating cells. To set: select the first row → Table Design tab → check 'Header Row' checkbox. For multi-page tables, also right-click the header row → Table Properties → Row tab → check 'Repeat as header row at the top of each page.' Common failures: (1) No header row defined — screen readers announce 'Column 1, Column 2' instead of meaningful headers. (2) Merged cells that break the table structure — screen readers cannot associate data cells with headers. (3) Using tabs or spaces to simulate a table instead of inserting a real table — screen readers see a flat paragraph, not a data grid. (4) Nested tables (tables inside tables) — screen readers struggle with navigation. (5) Empty rows or columns used for spacing. In the XML, header rows are identified by w:tblHeader element in the row properties (w:trPr). Test procedure: Place cursor in table → ensure Table Design tab shows 'Header Row' checked. Run Review → Check Accessibility — it will flag tables without header rows. Pass example: A table with columns 'Policy Area', 'Owner', 'Due Date' has the first row marked as header row and repeats on each page. Fail example: A table with data in the first row (e.g., 'Data Retention', 'Legal') but no header row defined.",
+    "url": "https://support.microsoft.com/en-us/office/make-your-word-documents-accessible-d9bf3683-87ac-47ea-b91a-78dcacb3c66d",
+    "tags": ["wcag", "1.3.1", "docx", "word", "tables", "header-row", "merged-cells", "perceivable"],
+    "product": "WCAG 2.2",
+    "topic": "structure",
+    "sourceTier": "microsoft",
+    "sourceType": "learn",
+    "lastUpdated": "2026-04-20",
+    "excerptHints": [
+      "Define header rows in Word tables so screen readers can announce column headers.",
+      "Avoid merged cells, nested tables, and tabs used to simulate tables."
+    ]
+  },
+  {
+    "id": "1.3.1-docx-lists",
+    "title": "1.3.1 List Structure in Word Documents (DOCX)",
+    "content": "Bulleted and numbered lists in Word must use the built-in list formatting (Home → Bullets or Numbering), not manually typed dashes, asterisks, or numbers followed by periods. Screen readers recognize built-in lists and announce 'list of 5 items, item 1 of 5' etc., but cannot identify manually formatted lists. Common failures: (1) Typing '- ' or '* ' before each paragraph instead of using bullet formatting. (2) Typing '1. ', '2. ', etc. instead of using numbered list formatting. (3) Using tab indentation to simulate nested list levels instead of increasing list level. In the XML, proper lists use w:numId and w:ilvl (indentation level) in the paragraph properties. Manual dashes are just text characters in a Normal paragraph. Test procedure: Click on a list item — the Home tab should show the Bullets or Numbering button active/highlighted. If it doesn't, the list is manually formatted. Pass example: A bulleted list using Word's built-in bullets, where screen reader announces 'bullet, item 1 of 4.' Fail example: Lines starting with '- ' typed manually, where screen reader just reads 'dash, text.'",
+    "url": "https://support.microsoft.com/en-us/office/make-your-word-documents-accessible-d9bf3683-87ac-47ea-b91a-78dcacb3c66d",
+    "tags": ["wcag", "1.3.1", "docx", "word", "lists", "bullets", "numbering", "perceivable"],
+    "product": "WCAG 2.2",
+    "topic": "structure",
+    "sourceTier": "microsoft",
+    "sourceType": "learn",
+    "lastUpdated": "2026-04-20",
+    "excerptHints": [
+      "Use Word's built-in bullet and numbering formats, not manual dashes or numbers.",
+      "Screen readers can only announce list structure when built-in list formatting is used."
+    ]
+  },
+  {
+    "id": "1.3.1-pptx-structure",
+    "title": "1.3.1 Info and Relationships in PowerPoint (PPTX)",
+    "content": "PowerPoint slides must use the built-in slide layouts (Title Slide, Title and Content, Section Header, etc.) to provide programmatic structure. Screen readers rely on placeholder types (title, content, subtitle) defined in the slide layout XML to identify the role of each text block. Common failures: (1) Deleting all placeholders and inserting plain text boxes — screen readers see unnamed shapes with no role. (2) Using a Blank layout and manually adding text boxes for all content — no semantic structure. (3) Title placeholder left empty or deleted — the slide has no programmatic title. (4) Using text boxes layered over slide layout placeholders — duplicate or conflicting content. (5) Tables in PowerPoint without header row defined. For PPTX tables: select the table → Table Design tab → check 'Header Row.' In the XML (slide.xml), placeholders are sp elements with ph type='title', type='body', etc. Plain text boxes have no ph element. Test procedure: In Normal view, check that each slide uses a slide layout with visible placeholders. The Outline View (View → Outline View) should show slide titles and body content — if the outline is empty, placeholders are not being used. Run Review → Check Accessibility. Pass example: Every slide uses a slide layout. Titles appear in Outline View. Tables have header rows. Fail example: Outline View shows no content because all text is in free-form text boxes.",
+    "url": "https://support.microsoft.com/en-us/office/make-your-powerpoint-presentations-accessible-6f7772b2-2f33-4bd2-8ca7-dae3b2b3ef25",
+    "tags": ["wcag", "1.3.1", "pptx", "powerpoint", "structure", "layouts", "placeholders", "tables", "perceivable"],
+    "product": "WCAG 2.2",
+    "topic": "structure",
+    "sourceTier": "microsoft",
+    "sourceType": "learn",
+    "lastUpdated": "2026-04-20",
+    "excerptHints": [
+      "Use built-in slide layouts with title and content placeholders, not free-form text boxes.",
+      "Check Outline View to verify slide titles and content are programmatically defined."
+    ]
+  },
+  {
+    "id": "1.3.2",
+    "title": "1.3.2 Meaningful Sequence",
+    "content": "Reading order must be correct and logical when determined programmatically. Content should read in a meaningful sequence when the visual presentation is linearized.",
+    "url": "https://www.w3.org/TR/WCAG22/",
+    "anchor": "#meaningful-sequence",
+    "tags": ["wcag", "criterion", "level-a", "reading-order", "sequence", "perceivable"],
+    "product": "WCAG 2.2",
+    "topic": "reading-order",
+    "sourceTier": "community",
+    "sourceType": "w3c",
+    "lastUpdated": "2024-12-12",
+    "excerptHints": [
+      "Content should be read in a meaningful sequence.",
+      "Reading order should match the intended visual order."
+    ]
+  },
+  {
+    "id": "1.3.2-docx",
+    "title": "1.3.2 Reading Order in Word Documents (DOCX)",
+    "content": "Word documents generally have good reading order because content flows in a single column from top to bottom. However, reading order issues arise with: (1) Floating text boxes — these are anchored to paragraphs but may read out of order depending on anchor position. Convert to inline text or restructure as regular paragraphs. (2) Multi-column layouts — use Word's column feature (Layout → Columns) instead of side-by-side text boxes, so content flows left-to-right across columns correctly. (3) Images with text wrapping — images set to 'In Line with Text' read in correct order; images with wrapping (Square, Tight, Behind Text, In Front of Text) may read at unexpected positions. (4) Sidebars implemented as text boxes — screen readers may read sidebar content before or after the main text unpredictably. Convert to a separate section or use a bordered paragraph. Test procedure: Use Read Aloud (Review → Read Aloud) to hear the document read from start to end. Check if the order matches the intended reading flow. If content is read out of sequence, adjust text box anchoring or convert to inline content. Pass example: A document with inline images and a single column reads top-to-bottom in correct order. Fail example: A floating text box with a sidebar note reads before the main heading because its anchor is positioned earlier in the XML.",
+    "url": "https://support.microsoft.com/en-us/office/make-your-word-documents-accessible-d9bf3683-87ac-47ea-b91a-78dcacb3c66d",
+    "tags": ["wcag", "1.3.2", "docx", "word", "reading-order", "text-boxes", "columns", "perceivable"],
+    "product": "WCAG 2.2",
+    "topic": "reading-order",
+    "sourceTier": "microsoft",
+    "sourceType": "learn",
+    "lastUpdated": "2026-04-20",
+    "excerptHints": [
+      "Use Read Aloud to verify reading order in Word documents.",
+      "Floating text boxes and wrapped images can disrupt reading order."
+    ]
+  },
+  {
+    "id": "1.3.2-pptx",
+    "title": "1.3.2 Reading Order in PowerPoint (PPTX)",
+    "content": "Reading order in PowerPoint is critical and frequently incorrect. Screen readers read slide content in the order defined in the Selection Pane, which is often the reverse of the visual stacking order. The Selection Pane reads from BOTTOM to TOP — the bottommost item in the list is read first. Common failures: (1) Title reads after body content because it was added after the body text box. (2) Decorative shapes read before content because they are at the bottom of the stacking order. (3) Grouped objects read in unpredictable order within the group. (4) Content added by duplicating slides may inherit incorrect ordering from the source. To fix reading order: Open the Selection Pane (Home → Arrange → Selection Pane). Reorder items so they read in the correct logical sequence from bottom (first read) to top (last read). Test procedure: Open Selection Pane. Starting from the bottom of the list, read each item name upward — this is the order a screen reader will follow. Verify it matches the intended visual reading flow (typically: slide title, then main content, then secondary content, then decorative elements at the end). Alternatively, use Accessibility Checker or try the slide with Narrator (Windows + Enter). Pass example: Selection Pane order (bottom to top): Title, Body Content, Footer — reads title first, then body, then footer. Fail example: Selection Pane order (bottom to top): Shape 5, TextBox 3, Title — reads a decorative shape first, then body text, then title last.",
+    "url": "https://support.microsoft.com/en-us/office/make-your-powerpoint-presentations-accessible-6f7772b2-2f33-4bd2-8ca7-dae3b2b3ef25",
+    "tags": ["wcag", "1.3.2", "pptx", "powerpoint", "reading-order", "selection-pane", "perceivable"],
+    "product": "WCAG 2.2",
+    "topic": "reading-order",
+    "sourceTier": "microsoft",
+    "sourceType": "learn",
+    "lastUpdated": "2026-04-20",
+    "excerptHints": [
+      "PowerPoint reading order is set in the Selection Pane — bottom item reads first.",
+      "Reorder items in Selection Pane so content reads in correct logical sequence."
+    ]
+  },
+  {
+    "id": "1.3.3",
+    "title": "1.3.3 Sensory Characteristics",
+    "content": "Instructions should not rely only on shape, color, location, orientation, or sound. Users should be able to follow directions without needing purely sensory cues such as click the green button on the right.",
+    "url": "https://www.w3.org/TR/WCAG22/",
+    "anchor": "#sensory-characteristics",
+    "tags": ["wcag", "criterion", "level-a", "instructions", "forms", "understandable"],
+    "product": "WCAG 2.2",
+    "topic": "instructions",
+    "sourceTier": "community",
+    "sourceType": "w3c",
+    "lastUpdated": "2024-12-12",
+    "excerptHints": [
+      "Instructions should not rely only on sensory characteristics.",
+      "Users should not need color, position, or shape alone to complete a task."
+    ]
+  },
+  {
+    "id": "1.4.1",
+    "title": "1.4.1 Use of Color",
+    "content": "Color must not be the only visual means of conveying information, indicating an action, prompting a response, or distinguishing a visual element. Add text labels, patterns, shapes, or other non-color indicators alongside color coding.",
+    "url": "https://www.w3.org/TR/WCAG22/",
+    "anchor": "#use-of-color",
+    "tags": ["wcag", "criterion", "level-a", "color", "perceivable"],
+    "product": "WCAG 2.2",
+    "topic": "color",
+    "sourceTier": "community",
+    "sourceType": "w3c",
+    "lastUpdated": "2024-12-12",
+    "excerptHints": [
+      "Color must not be the only means of conveying information.",
+      "Add text, patterns, or icons alongside color-coded elements."
+    ]
+  },
+  {
+    "id": "1.4.1-docx-pptx",
+    "title": "1.4.1 Use of Color in Word and PowerPoint Documents",
+    "content": "In Word and PowerPoint documents, color-only meaning is a frequent accessibility failure. Common patterns that fail: (1) 'Items in red require immediate attention' — users who cannot perceive color miss the urgency. Add a text label like [REQUIRED] or [URGENT]. (2) Hyperlinks distinguished only by blue color without underline — add underline to all hyperlinks. In Word: File → Options → Advanced → check 'Don't underline hyperlinks' is NOT checked. (3) Status tracking with color-coded cells (green=done, yellow=in progress, red=blocked) — add a text status column or use icons alongside color. (4) RAG (Red/Amber/Green) status indicators in presentations — always pair with text labels (e.g., '🔴 Blocked', '🟡 At Risk', '🟢 On Track') or use patterned fills. (5) Conditional formatting in tables that uses only color — add an additional text or icon indicator. (6) Charts that rely solely on colored series without patterns or direct labels — add data labels or use patterned fills. Test procedure: Print the document or slide in grayscale (or view in grayscale mode). If you cannot distinguish all meaningful differences, color is being used as the sole indicator. Pass example: A status table has columns 'Task', 'Owner', 'Status' where status uses both color AND text: '🟢 Complete', '🔴 Blocked'. Fail example: 'Items in red are overdue' with no other indicator, and grayscale printout shows no difference between overdue and on-time items.",
+    "url": "https://support.microsoft.com/en-us/office/make-your-word-documents-accessible-d9bf3683-87ac-47ea-b91a-78dcacb3c66d",
+    "tags": ["wcag", "1.4.1", "docx", "pptx", "word", "powerpoint", "color", "status", "rag", "perceivable"],
+    "product": "WCAG 2.2",
+    "topic": "color",
+    "sourceTier": "microsoft",
+    "sourceType": "learn",
+    "lastUpdated": "2026-04-20",
+    "excerptHints": [
+      "Do not use color alone for status indicators — pair with text or icons.",
+      "Test by printing in grayscale to check if meaning is preserved."
+    ]
+  },
+  {
+    "id": "1.4.3",
+    "title": "1.4.3 Contrast (Minimum)",
+    "content": "Normal text should reach at least 4.5:1 contrast against its background, while large text can use 3:1. This criterion helps ensure text remains readable for users with low vision and in constrained viewing conditions.",
+    "url": "https://www.w3.org/TR/WCAG22/",
+    "anchor": "#contrast-minimum",
+    "tags": ["wcag", "criterion", "level-aa", "contrast", "visual", "perceivable"],
+    "product": "WCAG 2.2",
+    "topic": "contrast",
+    "sourceTier": "community",
+    "sourceType": "w3c",
+    "lastUpdated": "2024-12-12",
+    "excerptHints": [
+      "Normal text should reach at least 4.5:1 contrast.",
+      "Large text can use 3:1 contrast."
+    ]
+  },
+  {
+    "id": "1.4.3-docx-pptx",
+    "title": "1.4.3 Contrast in Word and PowerPoint Documents",
+    "content": "Text contrast issues are common in both Word and PowerPoint documents. Common failures: (1) Light gray text on white background — frequently used for 'draft' or 'internal only' watermark text. Gray #AAAAAA on white #FFFFFF = 2.32:1 ratio, far below the 4.5:1 minimum. Use #595959 or darker. (2) White text on light-colored backgrounds in PowerPoint — especially on branded slide templates with light gradient backgrounds. Test the lightest area of the gradient. (3) Colored text on colored backgrounds — e.g., blue text (#0066CC) on dark blue background (#003366) = 2.1:1, fails. (4) Text inside shapes or callout boxes with colored fills — often the fill color is chosen for aesthetics without checking contrast. (5) Placeholder text or 'click to add' text that remains in the final document — usually light gray, fails contrast. (6) Chart labels and axis text in small font with low contrast. Specific thresholds: Normal text (<18pt or <14pt bold) requires 4.5:1. Large text (≥18pt or ≥14pt bold) requires 3:1. Tools: Use the Colour Contrast Analyser (free, from TPGi) or WebAIM Contrast Checker (webaim.org/resources/contrastchecker/). In Word/PowerPoint, you can find the exact color by selecting text → Font Color dropdown → More Colors → Custom tab → note the RGB or hex value. Test procedure: (1) Identify all text-on-background color combinations. (2) Get the hex values for both foreground and background. (3) Check each pair against the 4.5:1 (or 3:1 for large text) threshold using a contrast checker tool. Pass example: Body text uses #333333 on white #FFFFFF = 12.63:1 ratio. Fail example: Subtitle uses #999999 on white #FFFFFF = 2.85:1 ratio.",
+    "url": "https://webaim.org/resources/contrastchecker/",
+    "tags": ["wcag", "1.4.3", "docx", "pptx", "word", "powerpoint", "contrast", "color", "perceivable"],
+    "product": "WCAG 2.2",
+    "topic": "contrast",
+    "sourceTier": "community",
+    "sourceType": "tool",
+    "lastUpdated": "2026-04-20",
+    "excerptHints": [
+      "Normal text requires 4.5:1 contrast ratio, large text requires 3:1.",
+      "Use Colour Contrast Analyser or WebAIM Contrast Checker to verify."
+    ]
+  },
+  {
+    "id": "1.4.5",
+    "title": "1.4.5 Images of Text",
+    "content": "Do not use images to display text when actual text can achieve the same visual presentation. Images of text are not resizable, not searchable, and not accessible to screen readers unless alt text is provided.",
+    "url": "https://www.w3.org/TR/WCAG22/",
+    "anchor": "#images-of-text",
+    "tags": ["wcag", "criterion", "level-aa", "images", "text", "perceivable"],
+    "product": "WCAG 2.2",
+    "topic": "images",
+    "sourceTier": "community",
+    "sourceType": "w3c",
+    "lastUpdated": "2024-12-12",
+    "excerptHints": [
+      "Avoid using images to display text.",
+      "Actual text is resizable, searchable, and accessible."
+    ]
+  },
+  {
+    "id": "1.4.5-docx-pptx",
+    "title": "1.4.5 Images of Text in Word and PowerPoint",
+    "content": "In Word and PowerPoint, images of text commonly appear as: (1) Screenshots of tables or spreadsheets pasted as images — use Insert Table or embed an Excel object instead. (2) Screenshots of other documents — copy the text content directly instead. (3) Scanned document pages embedded as images — use OCR or retype the content. (4) Decorative text rendered as WordArt — in modern Word/PowerPoint, WordArt is usually actual text with effects and IS accessible, but older WordArt or imported WordArt from older formats may be rasterized images. (5) Logos with essential text (company name, tagline) — acceptable as images but must have alt text containing the text. (6) Infographics with text embedded in the image — provide alt text or a long description with all text content. Test procedure: Try to select text within the element — if you can highlight individual characters, it's real text. If clicking selects the entire element as an image, it's an image of text. Run Review → Check Accessibility. Pass example: A table created using Word's Insert Table feature with real text in cells. Fail example: A screenshot of an Excel spreadsheet pasted as an image into a Word document.",
+    "url": "https://support.microsoft.com/en-us/office/make-your-word-documents-accessible-d9bf3683-87ac-47ea-b91a-78dcacb3c66d",
+    "tags": ["wcag", "1.4.5", "docx", "pptx", "word", "powerpoint", "images-of-text", "screenshots", "perceivable"],
+    "product": "WCAG 2.2",
+    "topic": "images",
+    "sourceTier": "microsoft",
+    "sourceType": "learn",
+    "lastUpdated": "2026-04-20",
+    "excerptHints": [
+      "Do not paste screenshots of tables or documents — use real text and table objects.",
+      "Test by trying to select text within the element."
+    ]
+  },
+  {
+    "id": "1.4.10",
+    "title": "1.4.10 Reflow",
+    "content": "Content should reflow at small viewport sizes or high zoom without losing information or functionality, except where a two-dimensional layout is essential.",
+    "url": "https://www.w3.org/TR/WCAG22/",
+    "anchor": "#reflow",
+    "tags": ["wcag", "criterion", "level-aa", "layout", "mobile", "perceivable"],
+    "product": "WCAG 2.2",
+    "topic": "layout",
+    "sourceTier": "community",
+    "sourceType": "w3c",
+    "lastUpdated": "2024-12-12",
+    "excerptHints": [
+      "Content should reflow without losing information or functionality.",
+      "Small viewports and high zoom should not force unnecessary scrolling."
+    ]
+  },
+  {
+    "id": "1.4.11",
+    "title": "1.4.11 Non-text Contrast",
+    "content": "Visual information needed to identify user interface components and their states should reach at least 3:1 contrast against adjacent colors.",
+    "url": "https://www.w3.org/TR/WCAG22/",
+    "anchor": "#non-text-contrast",
+    "tags": ["wcag", "criterion", "level-aa", "contrast", "controls", "perceivable"],
+    "product": "WCAG 2.2",
+    "topic": "contrast",
+    "sourceTier": "community",
+    "sourceType": "w3c",
+    "lastUpdated": "2024-12-12",
+    "excerptHints": [
+      "UI components and states should reach at least 3:1 contrast.",
+      "Boundaries and graphical objects needed for understanding should remain distinguishable."
+    ]
+  },
+  {
+    "id": "2.1.1",
+    "title": "2.1.1 Keyboard",
+    "content": "All functionality should be operable through a keyboard interface unless the underlying function truly depends on path-based input.",
+    "url": "https://www.w3.org/TR/WCAG22/",
+    "anchor": "#keyboard",
+    "tags": ["wcag", "criterion", "level-a", "keyboard", "operable"],
+    "product": "WCAG 2.2",
+    "topic": "keyboard",
+    "sourceTier": "community",
+    "sourceType": "w3c",
+    "lastUpdated": "2024-12-12",
+    "excerptHints": [
+      "All functionality should be operable from a keyboard.",
+      "Path-based exceptions are narrow."
+    ]
+  },
+  {
+    "id": "2.4.1",
+    "title": "2.4.1 Bypass Blocks",
+    "content": "Provide a mechanism to bypass blocks of repeated content.",
+    "url": "https://www.w3.org/TR/WCAG22/",
+    "anchor": "#bypass-blocks",
+    "tags": ["wcag", "criterion", "level-a", "navigation", "keyboard", "operable"],
+    "product": "WCAG 2.2",
+    "topic": "navigation",
+    "sourceTier": "community",
+    "sourceType": "w3c",
+    "lastUpdated": "2024-12-12",
+    "excerptHints": [
+      "Provide a way to bypass repeated content blocks.",
+      "Skip links are a common bypass pattern."
+    ]
+  },
+  {
+    "id": "2.4.2",
+    "title": "2.4.2 Page Titled",
+    "content": "Each page should have a title that describes topic or purpose.",
+    "url": "https://www.w3.org/TR/WCAG22/",
+    "anchor": "#page-titled",
+    "tags": ["wcag", "criterion", "level-a", "navigation", "titles", "operable"],
+    "product": "WCAG 2.2",
+    "topic": "navigation",
+    "sourceTier": "community",
+    "sourceType": "w3c",
+    "lastUpdated": "2024-12-12",
+    "excerptHints": [
+      "Web pages should have titles that describe topic or purpose.",
+      "Descriptive titles improve orientation and navigation."
+    ]
+  },
+  {
+    "id": "2.4.2-docx-pptx",
+    "title": "2.4.2 Document and Slide Titles in Word and PowerPoint",
+    "content": "Word documents must have a descriptive title set in document properties. To set: File → Info → Properties → Title field. Do NOT rely on the filename as the title — 'Document1.docx' is not a descriptive title. Common failures: (1) Title field is blank or contains the default 'Document1.' (2) Title is the filename with extension. (3) Title is generic like 'Meeting Notes' without specificity. PowerPoint presentations should have: (1) A descriptive presentation title in File → Info → Properties → Title. (2) Each slide should have a unique title in the slide's title placeholder. If a slide doesn't need a visible title, use the title placeholder but set it to not visible (select the title → Format → check 'Don't display on slide' in some versions, or position it off-slide) — the title remains available to screen readers for slide navigation. Common failures: (1) Multiple slides titled 'Slide 1', 'Slide 2' or all titled the same thing. (2) Title placeholder deleted from the slide layout. (3) Title text placed in a regular text box instead of the title placeholder. Test procedure: Word — File → Info, check the Title field is populated and descriptive. PowerPoint — View → Outline View, verify each slide shows a meaningful title. Or run Review → Check Accessibility. Pass example: Word doc title: 'Q3 2025 Data Retention Policy Update.' Each PPT slide has a unique descriptive title visible in Outline View. Fail example: Word doc title is blank. Multiple PPT slides show no title in Outline View.",
+    "url": "https://support.microsoft.com/en-us/office/make-your-word-documents-accessible-d9bf3683-87ac-47ea-b91a-78dcacb3c66d",
+    "tags": ["wcag", "2.4.2", "docx", "pptx", "word", "powerpoint", "titles", "document-properties", "operable"],
+    "product": "WCAG 2.2",
+    "topic": "navigation",
+    "sourceTier": "microsoft",
+    "sourceType": "learn",
+    "lastUpdated": "2026-04-20",
+    "excerptHints": [
+      "Set document title in File → Info → Properties, not just the filename.",
+      "Each PowerPoint slide should have a unique title in the title placeholder."
+    ]
+  },
+  {
+    "id": "2.4.4",
+    "title": "2.4.4 Link Purpose (In Context)",
+    "content": "The purpose of each link should be determinable from the link text alone or from the link text together with its programmatically determined context.",
+    "url": "https://www.w3.org/TR/WCAG22/",
+    "anchor": "#link-purpose-in-context",
+    "tags": ["wcag", "criterion", "level-a", "links", "navigation", "operable"],
+    "product": "WCAG 2.2",
+    "topic": "navigation",
+    "sourceTier": "community",
+    "sourceType": "w3c",
+    "lastUpdated": "2024-12-12",
+    "excerptHints": [
+      "Link purpose should be clear from the link text or its context.",
+      "Generic text such as click here usually does not provide enough meaning."
+    ]
+  },
+  {
+    "id": "2.4.4-docx-pptx",
+    "title": "2.4.4 Link Text in Word and PowerPoint Documents",
+    "content": "Hyperlinks in Word and PowerPoint must have descriptive link text that conveys the destination or purpose. Common failures: (1) 'Click here' — the most frequent failure. Screen reader users often navigate by listing all links; 'Click here' repeated 5 times is meaningless. (2) 'Read more' without context. (3) Bare URLs as link text (e.g., 'https://intranet.example.com/policies/data-retention-v3.pdf') — long, unreadable by screen readers. (4) 'Link' as the display text. (5) Same link text for different destinations (e.g., two different 'Download' links going to different files). To fix in Word: Right-click the hyperlink → Edit Hyperlink → change 'Text to display' to a descriptive label. To fix in PowerPoint: Right-click → Edit Hyperlink → change display text, or use a descriptive shape/button label. ScreenTip: You can also add a ScreenTip (Edit Hyperlink → ScreenTip button) for additional context, but the display text itself must be descriptive — ScreenTips are not announced by all screen readers. Test procedure: Read through the document and list every hyperlink's display text. Each should clearly indicate its destination without reading surrounding text. Use Narrator or JAWS to navigate links (press Tab in Word, or use the Links list in JAWS) and verify each link announcement is meaningful. Pass example: 'Download the Q3 Data Retention Policy (PDF, 1.2 MB).' Fail example: 'Click here for the updated policy.'",
+    "url": "https://support.microsoft.com/en-us/office/make-your-word-documents-accessible-d9bf3683-87ac-47ea-b91a-78dcacb3c66d",
+    "tags": ["wcag", "2.4.4", "docx", "pptx", "word", "powerpoint", "links", "click-here", "operable"],
+    "product": "WCAG 2.2",
+    "topic": "navigation",
+    "sourceTier": "microsoft",
+    "sourceType": "learn",
+    "lastUpdated": "2026-04-20",
+    "excerptHints": [
+      "Use descriptive link text like 'Download Q3 Policy' instead of 'Click here'.",
+      "List all links and verify each one clearly indicates its destination."
+    ]
+  },
+  {
+    "id": "2.4.6",
+    "title": "2.4.6 Headings and Labels",
+    "content": "Headings and labels should describe topic or purpose.",
+    "url": "https://www.w3.org/TR/WCAG22/",
+    "anchor": "#headings-and-labels",
+    "tags": ["wcag", "criterion", "level-aa", "headings", "labels", "operable"],
+    "product": "WCAG 2.2",
+    "topic": "labels",
+    "sourceTier": "community",
+    "sourceType": "w3c",
+    "lastUpdated": "2024-12-12",
+    "excerptHints": [
+      "Headings and labels should describe topic or purpose.",
+      "Clear labeling improves scanability."
+    ]
+  },
+  {
+    "id": "2.4.7",
+    "title": "2.4.7 Focus Visible",
+    "content": "Keyboard focus indicator must be visible on all interactive elements.",
+    "url": "https://www.w3.org/TR/WCAG22/",
+    "anchor": "#focus-visible",
+    "tags": ["wcag", "criterion", "level-aa", "keyboard", "focus", "operable"],
+    "product": "WCAG 2.2",
+    "topic": "keyboard",
+    "sourceTier": "community",
+    "sourceType": "w3c",
+    "lastUpdated": "2024-12-12",
+    "excerptHints": [
+      "Focus indicators must be visible.",
+      "Users need to see where keyboard focus is."
+    ]
+  },
+  {
+    "id": "2.4.11",
+    "title": "2.4.11 Focus Not Obscured (Minimum)",
+    "content": "When a user interface component receives keyboard focus, the component is not entirely hidden due to author-created content.",
+    "url": "https://www.w3.org/TR/WCAG22/",
+    "anchor": "#focus-not-obscured-minimum",
+    "tags": ["wcag", "criterion", "level-aa", "keyboard", "focus", "operable", "new-in-22"],
+    "product": "WCAG 2.2",
+    "topic": "keyboard",
+    "sourceTier": "community",
+    "sourceType": "w3c",
+    "lastUpdated": "2024-12-12",
+    "excerptHints": [
+      "Focused elements should not be hidden by other content.",
+      "New criterion in WCAG 2.2."
+    ]
+  },
+  {
+    "id": "2.5.3",
+    "title": "2.5.3 Label in Name",
+    "content": "For user interface components with labels that include text or images of text, the accessible name should contain the visible label text.",
+    "url": "https://www.w3.org/TR/WCAG22/",
+    "anchor": "#label-in-name",
+    "tags": ["wcag", "criterion", "level-a", "labels", "accessible-name", "operable"],
+    "product": "WCAG 2.2",
+    "topic": "labels",
+    "sourceTier": "community",
+    "sourceType": "w3c",
+    "lastUpdated": "2024-12-12",
+    "excerptHints": [
+      "Accessible name should contain the visible label text.",
+      "This supports voice input users who speak the visible label."
+    ]
+  },
+  {
+    "id": "2.5.8",
+    "title": "2.5.8 Target Size (Minimum)",
+    "content": "Targets for pointer input should be at least 24 by 24 CSS pixels, with exceptions for inline targets, equivalent controls, or when size is essential.",
+    "url": "https://www.w3.org/TR/WCAG22/",
+    "anchor": "#target-size-minimum",
+    "tags": ["wcag", "criterion", "level-aa", "touch", "motor", "operable", "new-in-22"],
+    "product": "WCAG 2.2",
+    "topic": "motor",
+    "sourceTier": "community",
+    "sourceType": "w3c",
+    "lastUpdated": "2024-12-12",
+    "excerptHints": [
+      "Pointer targets should be at least 24x24 CSS pixels.",
+      "New minimum target size criterion in WCAG 2.2."
+    ]
+  },
+  {
+    "id": "3.1.1",
+    "title": "3.1.1 Language of Page",
+    "content": "The default human language of each page or document should be programmatically determinable.",
+    "url": "https://www.w3.org/TR/WCAG22/",
+    "anchor": "#language-of-page",
+    "tags": ["wcag", "criterion", "level-a", "language", "understandable"],
+    "product": "WCAG 2.2",
+    "topic": "language",
+    "sourceTier": "community",
+    "sourceType": "w3c",
+    "lastUpdated": "2024-12-12",
+    "excerptHints": [
+      "Default language should be programmatically determinable.",
+      "Screen readers use the language setting for correct pronunciation."
+    ]
+  },
+  {
+    "id": "3.1.1-docx-pptx",
+    "title": "3.1.1 Document Language in Word and PowerPoint",
+    "content": "Both Word and PowerPoint documents must have the correct language set so screen readers use the right pronunciation engine. In Word: Review → Language → Set Proofing Language — sets the language for selected text. For the whole document: Ctrl+A to select all → set language. Also check File → Options → Language to verify the editing language is correct. The document-level language is stored in the styles.xml as w:lang val attribute. In PowerPoint: Select all text → Review → Language → Set Proofing Language. Must be done per text box, per slide — there is no single 'whole presentation' language setting (a known limitation). Common failures: (1) Language is set to a different language than the content (e.g., document is in English but language is set to French because the author's system default is French). (2) Mixed language settings — some paragraphs set to one language, others to another, without intentional multi-language content. (3) Language field shows 'Do not check spelling or grammar' — this also suppresses the language tag for screen readers. (4) Copied content from a foreign-language source retains the source language setting. Test procedure: In Word — Review → Language → Set Proofing Language, check the status bar at the bottom (it shows the current language). In PowerPoint — select text, check language in Review tab. Verify the language matches the document content. Pass example: An English document has all text set to 'English (United States)' in the proofing language. Fail example: An English document has proofing language set to 'French (France)' because the template was created on a French-language system.",
+    "url": "https://support.microsoft.com/en-us/office/make-your-word-documents-accessible-d9bf3683-87ac-47ea-b91a-78dcacb3c66d",
+    "tags": ["wcag", "3.1.1", "docx", "pptx", "word", "powerpoint", "language", "proofing", "understandable"],
+    "product": "WCAG 2.2",
+    "topic": "language",
+    "sourceTier": "microsoft",
+    "sourceType": "learn",
+    "lastUpdated": "2026-04-20",
+    "excerptHints": [
+      "Set the proofing language to match the document content.",
+      "PowerPoint requires language to be set per text box — no global setting."
+    ]
+  },
+  {
+    "id": "3.2.6",
+    "title": "3.2.6 Consistent Help",
+    "content": "If a page contains help mechanisms, they should be in a consistent location relative to other pages.",
+    "url": "https://www.w3.org/TR/WCAG22/",
+    "anchor": "#consistent-help",
+    "tags": ["wcag", "criterion", "level-a", "help", "navigation", "predictable", "new-in-22"],
+    "product": "WCAG 2.2",
+    "topic": "navigation",
+    "sourceTier": "community",
+    "sourceType": "w3c",
+    "lastUpdated": "2024-12-12",
+    "excerptHints": [
+      "Help mechanisms should be in consistent locations.",
+      "New criterion in WCAG 2.2."
+    ]
+  },
+  {
+    "id": "3.3.1",
+    "title": "3.3.1 Error Identification",
+    "content": "If an input error is automatically detected, the item in error is identified and the error is described to the user in text.",
+    "url": "https://www.w3.org/TR/WCAG22/",
+    "anchor": "#error-identification",
+    "tags": ["wcag", "criterion", "level-a", "forms", "errors", "input-assistance"],
+    "product": "WCAG 2.2",
+    "topic": "forms",
+    "sourceTier": "community",
+    "sourceType": "w3c",
+    "lastUpdated": "2024-12-12",
+    "excerptHints": [
+      "Errors should be identified and described in text.",
+      "Do not rely on color alone for error indication."
+    ]
+  },
+  {
+    "id": "3.3.2",
+    "title": "3.3.2 Labels or Instructions",
+    "content": "Labels or instructions are provided when content requires user input.",
+    "url": "https://www.w3.org/TR/WCAG22/",
+    "anchor": "#labels-or-instructions",
+    "tags": ["wcag", "criterion", "level-a", "forms", "labels", "input-assistance"],
+    "product": "WCAG 2.2",
+    "topic": "forms",
+    "sourceTier": "community",
+    "sourceType": "w3c",
+    "lastUpdated": "2024-12-12",
+    "excerptHints": [
+      "Labels or instructions should accompany user input.",
+      "Clear instructions reduce input errors."
+    ]
+  },
+  {
+    "id": "3.3.3",
+    "title": "3.3.3 Error Suggestion",
+    "content": "If an input error is detected and suggestions for correction are known, the suggestions are provided to the user.",
+    "url": "https://www.w3.org/TR/WCAG22/",
+    "anchor": "#error-suggestion",
+    "tags": ["wcag", "criterion", "level-aa", "forms", "errors", "input-assistance"],
+    "product": "WCAG 2.2",
+    "topic": "forms",
+    "sourceTier": "community",
+    "sourceType": "w3c",
+    "lastUpdated": "2024-12-12",
+    "excerptHints": [
+      "Provide correction suggestions when errors are detected.",
+      "Help users recover from input errors."
+    ]
+  },
+  {
+    "id": "3.3.7",
+    "title": "3.3.7 Redundant Entry",
+    "content": "Information previously entered by or provided to the user that is required to be entered again in the same process should be auto-populated or selectable.",
+    "url": "https://www.w3.org/TR/WCAG22/",
+    "anchor": "#redundant-entry",
+    "tags": ["wcag", "criterion", "level-a", "forms", "input-assistance", "new-in-22"],
+    "product": "WCAG 2.2",
+    "topic": "forms",
+    "sourceTier": "community",
+    "sourceType": "w3c",
+    "lastUpdated": "2024-12-12",
+    "excerptHints": [
+      "Previously entered information should be auto-populated.",
+      "New criterion in WCAG 2.2."
+    ]
+  },
+  {
+    "id": "3.3.8",
+    "title": "3.3.8 Accessible Authentication (Minimum)",
+    "content": "A cognitive function test is not required for any step in an authentication process unless an alternative or assistance mechanism is provided.",
+    "url": "https://www.w3.org/TR/WCAG22/",
+    "anchor": "#accessible-authentication-minimum",
+    "tags": ["wcag", "criterion", "level-aa", "authentication", "cognitive", "input-assistance", "new-in-22"],
+    "product": "WCAG 2.2",
+    "topic": "authentication",
+    "sourceTier": "community",
+    "sourceType": "w3c",
+    "lastUpdated": "2024-12-12",
+    "excerptHints": [
+      "Authentication should not require cognitive function tests.",
+      "New criterion in WCAG 2.2."
+    ]
+  },
+  {
+    "id": "4.1.2",
+    "title": "4.1.2 Name, Role, Value",
+    "content": "For all user interface components, the name and role should be programmatically determinable. States, properties, and values should be settable.",
+    "url": "https://www.w3.org/TR/WCAG22/",
+    "anchor": "#name-role-value",
+    "tags": ["wcag", "criterion", "level-a", "aria", "controls", "robust"],
+    "product": "WCAG 2.2",
+    "topic": "controls",
+    "sourceTier": "community",
+    "sourceType": "w3c",
+    "lastUpdated": "2024-12-12",
+    "excerptHints": [
+      "UI component name and role should be programmatically determinable.",
+      "States and values should be settable by assistive technology."
+    ]
+  },
+  {
+    "id": "4.1.3",
+    "title": "4.1.3 Status Messages",
+    "content": "Status messages can be programmatically determined through role or properties so they can be presented to the user by assistive technologies without receiving focus.",
+    "url": "https://www.w3.org/TR/WCAG22/",
+    "anchor": "#status-messages",
+    "tags": ["wcag", "criterion", "level-aa", "aria", "status", "robust"],
+    "product": "WCAG 2.2",
+    "topic": "status",
+    "sourceTier": "community",
+    "sourceType": "w3c",
+    "lastUpdated": "2024-12-12",
+    "excerptHints": [
+      "Status messages should be presented without receiving focus.",
+      "Use appropriate ARIA roles for status updates."
+    ]
+  },
+  {
+    "id": "docx-accessibility-checklist",
+    "title": "Word Document (DOCX) Accessibility Checklist",
+    "content": "Complete checklist for making Word documents accessible: 1. HEADINGS: Use built-in Heading 1, 2, 3 styles in correct hierarchy. Check Navigation Pane. 2. IMAGES: Add alt text to all images, charts, SmartArt. Mark decorative images. 3. TABLES: Define header rows. Avoid merged cells. Avoid nested tables. Don't use tabs for tables. 4. LISTS: Use built-in bullet/number formatting, not manual dashes. 5. LINKS: Use descriptive link text, never 'click here' or bare URLs. 6. READING ORDER: Check with Read Aloud. Avoid floating text boxes. Use inline images. 7. CONTRAST: Verify 4.5:1 for normal text, 3:1 for large text. 8. COLOR: Don't use color alone for meaning. Add text labels or icons. 9. LANGUAGE: Set document language in Review → Language. 10. TITLE: Set descriptive title in File → Info → Properties. 11. TABLE OF CONTENTS: Generate from heading styles, not manual text. 12. ACCESSIBILITY CHECKER: Run Review → Check Accessibility before finalizing. 13. FONT: Use sans-serif fonts at 11pt+ for body text. Avoid all-caps for long passages. 14. SPACING: Use paragraph spacing instead of empty paragraph returns for visual spacing.",
+    "url": "https://support.microsoft.com/en-us/office/make-your-word-documents-accessible-d9bf3683-87ac-47ea-b91a-78dcacb3c66d",
+    "tags": ["wcag", "docx", "word", "checklist", "accessibility", "complete"],
+    "product": "WCAG 2.2",
+    "topic": "checklist",
+    "sourceTier": "microsoft",
+    "sourceType": "learn",
+    "lastUpdated": "2026-04-20",
+    "excerptHints": [
+      "14-point Word accessibility checklist covering headings, images, tables, links, contrast, and more.",
+      "Always run the Accessibility Checker before finalizing a Word document."
+    ]
+  },
+  {
+    "id": "pptx-accessibility-checklist",
+    "title": "PowerPoint Presentation (PPTX) Accessibility Checklist",
+    "content": "Complete checklist for making PowerPoint presentations accessible: 1. SLIDE LAYOUTS: Use built-in layouts with title and content placeholders. Don't use Blank with text boxes. 2. SLIDE TITLES: Every slide must have a unique descriptive title in the title placeholder. Use Outline View to verify. 3. READING ORDER: Check and fix in Selection Pane. Bottom item reads first. 4. IMAGES: Alt text on all meaningful images, charts, icons. Mark decorative images. 5. TABLES: Define header rows. Avoid merged cells. Keep tables simple. 6. LINKS: Descriptive link text, not 'click here.' 7. CONTRAST: 4.5:1 for normal text, 3:1 for large text. Check text on colored/gradient backgrounds. 8. COLOR: Don't use color alone. Add text labels or icons alongside color indicators. 9. LANGUAGE: Set proofing language per text box (no global setting in PPT). 10. PRESENTATION TITLE: Set in File → Info → Properties. 11. ANIMATIONS: Avoid auto-advancing or timed animations that screen readers can't control. If used, provide manual advance option. 12. AUDIO/VIDEO: Add captions to embedded video. Provide transcript for audio. 13. SLIDE TRANSITIONS: Keep simple. Avoid motion-intensive transitions. 14. NOTES: Use the Notes pane for speaker notes that won't appear on screen but are accessible in handout mode. 15. ACCESSIBILITY CHECKER: Run Review → Check Accessibility before sharing.",
+    "url": "https://support.microsoft.com/en-us/office/make-your-powerpoint-presentations-accessible-6f7772b2-2f33-4bd2-8ca7-dae3b2b3ef25",
+    "tags": ["wcag", "pptx", "powerpoint", "checklist", "accessibility", "complete"],
+    "product": "WCAG 2.2",
+    "topic": "checklist",
+    "sourceTier": "microsoft",
+    "sourceType": "learn",
+    "lastUpdated": "2026-04-20",
+    "excerptHints": [
+      "15-point PowerPoint accessibility checklist covering layouts, titles, reading order, and more.",
+      "Always check reading order in the Selection Pane and run the Accessibility Checker."
+    ]
+  }
+]

@@ -1,0 +1,12 @@
+<botcomponent schemaname="crbee_WCAGReview.file.WCAG_22_Reference_Guide.md_UBC">
+  <componenttype>14</componenttype>
+  <description>Authoritative reference for WCAG 2.2 accessibility criteria. Contains severity definitions, common failures, pass/fail examples, and remediation steps for key criteria including 1.1.1, 1.3.1, 1.4.3, 2.4.2, 2.4.4, and more. Covers DOCX and PPTX-specific patterns. Use for all document analysis findings.</description>
+  <filedata mimetype="application/octet-stream">WCAG_22_Reference_Guide.md</filedata>
+  <iscustomizable>0</iscustomizable>
+  <name>WCAG_22_Reference_Guide.md</name>
+  <parentbotid>
+    <schemaname>crbee_WCAGReview</schemaname>
+  </parentbotid>
+  <statecode>0</statecode>
+  <statuscode>1</statuscode>
+</botcomponent>

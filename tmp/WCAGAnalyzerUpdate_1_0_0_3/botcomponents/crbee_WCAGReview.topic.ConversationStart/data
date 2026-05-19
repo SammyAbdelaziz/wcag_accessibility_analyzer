@@ -1,0 +1,15 @@
+kind: AdaptiveDialog
+beginDialog:
+  kind: OnConversationStart
+  id: main
+  actions:
+    - kind: SendActivity
+      id: sendMessage_M0LuhV
+      activity:
+        text:
+          - |
+            Hello, I'm {System.Bot.Name}. I provide general accessibility guidance aligned with WCAG 2.2 and can review supported files.
+
+            Please do not share or upload personal, confidential, or regulated information, data, or files into this tool. Complex or large content may require additional human review. For full accessibility assurance or individualized support, including accommodation requests, please follow appropriate internal processes or contact disabilityinclusion@gilead.com.
+        speak:
+          - Hello, I'm {System.Bot.Name}. I provide general accessibility guidance aligned with WCAG 2 point 2 and can review supported files. Please do not share personal, confidential, or regulated information. Complex or large content may require additional human review. For full accessibility assurance or accommodation requests, please follow internal processes or contact disability inclusion at Gilead.

@@ -1,0 +1,51 @@
+<ImportExportXml xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" OrganizationVersion="9.2.26042.165" OrganizationSchemaType="Standard" CRMServerServiceabilityVersion="9.2.26042.00165">
+  <Entities></Entities>
+  <Roles></Roles>
+  <Workflows></Workflows>
+  <FieldSecurityProfiles></FieldSecurityProfiles>
+  <Templates />
+  <EntityMaps />
+  <EntityRelationships />
+  <OrganizationSettings />
+  <optionsets />
+  <CustomControls />
+  <EntityDataProviders />
+  <Connectors>
+    <Connector>
+      <connectorid>15bc429c-0364-4a5d-a921-9b8fd9ae1db1</connectorid>
+      <description>Custom connector starter for the live WCAG analyzer analyze endpoint. This wraps POST /api/analyze as a file upload action for Power Platform and Copilot Studio.</description>
+      <displayname>WCAG Analyzer</displayname>
+      <iconbrandcolor>#007ee5</iconbrandcolor>
+      <name>poc_wcag-20analyzer</name>
+      <connectortype>1</connectortype>
+      <openapidefinition>/Connector/poc_wcag-20analyzer_openapidefinition.json</openapidefinition>
+      <connectionparameters>/Connector/poc_wcag-20analyzer_connectionparameters.json</connectionparameters>
+      <policytemplateinstances>/Connector/poc_wcag-20analyzer_policytemplateinstances.json</policytemplateinstances>
+      <iconblob>/Connector/poc_wcag-20analyzer_iconblob.Png</iconblob>
+    </Connector>
+  </Connectors>
+  <connectionreferences>
+    <connectionreference connectionreferencelogicalname="crbee_WCAGReview.shared_sharepointonline.shared-sharepointonl-2011c90b-0f83-44fa-a3c4-33d736d78e94">
+      <connectionreferencedisplayname>crbee_WCAGReview.shared_sharepointonline.shared-sharepointonl-2011c90b-0f83-44fa-a3c4-33d736d78e94</connectionreferencedisplayname>
+      <connectorid>/providers/Microsoft.PowerApps/apis/shared_sharepointonline</connectorid>
+      <iscustomizable>0</iscustomizable>
+      <promptingbehavior>0</promptingbehavior>
+      <statecode>0</statecode>
+      <statuscode>1</statuscode>
+    </connectionreference>
+    <connectionreference connectionreferencelogicalname="crbee_WCAGReview.shared_wcag-20analyzer-5ff6e2676e4b554f31-5ff58fe1f756aa2972.19a2984b7ff2484b933caf3592482633">
+      <connectionreferencedisplayname>crbee_WCAGReview.shared_wcag-20analyzer-5ff6e2676e4b554f31-5ff58fe1f756aa2972.19a2984b7ff2484b933caf3592482633</connectionreferencedisplayname>
+      <connectorid>/providers/Microsoft.PowerApps/apis/shared_wcag-20analyzer-5ff6e2676e4b554f31-5ff58fe1f756aa2972</connectorid>
+      <customconnectorid>
+        <connectorid>15bc429c-0364-4a5d-a921-9b8fd9ae1db1</connectorid>
+      </customconnectorid>
+      <iscustomizable>0</iscustomizable>
+      <promptingbehavior>0</promptingbehavior>
+      <statecode>0</statecode>
+      <statuscode>1</statuscode>
+    </connectionreference>
+  </connectionreferences>
+  <Languages>
+    <Language>1033</Language>
+  </Languages>
+</ImportExportXml>

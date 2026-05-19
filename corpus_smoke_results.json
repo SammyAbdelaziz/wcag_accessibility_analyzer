@@ -1,0 +1,701 @@
+{
+  "files_total": 39,
+  "ok": 39,
+  "failed": 0,
+  "per_type": {
+    "html": {
+      "ok": 21,
+      "fail": 0
+    },
+    "xlsx": {
+      "ok": 7,
+      "fail": 0
+    },
+    "docx": {
+      "ok": 6,
+      "fail": 0
+    },
+    "pptx": {
+      "ok": 5,
+      "fail": 0
+    }
+  },
+  "criteria_covered": [
+    "1.1.1",
+    "1.3.1",
+    "1.3.2",
+    "1.3.5",
+    "1.4.1",
+    "1.4.10",
+    "1.4.11",
+    "1.4.3",
+    "1.4.4",
+    "1.4.5",
+    "2.1.1",
+    "2.1.2",
+    "2.4.2",
+    "2.4.3",
+    "2.4.4",
+    "2.4.5",
+    "2.4.7",
+    "3.1.1",
+    "3.2.6",
+    "3.3.2",
+    "4.1.2",
+    "4.1.3"
+  ],
+  "results": [
+    {
+      "name": "accessible_basics.html",
+      "source": "C:\\Users\\sabdelaziz\\Desktop\\wcag-container-extract\\wwwroot\\tests\\fixtures\\html",
+      "size_kb": 0.6,
+      "file_type": "html",
+      "ok": true,
+      "confirmed": 0,
+      "possible": 0,
+      "criteria_count": 0,
+      "criteria": [],
+      "elapsed_s": 1.418,
+      "error": null
+    },
+    {
+      "name": "color_only_fail.html",
+      "source": "C:\\Users\\sabdelaziz\\Desktop\\wcag-container-extract\\wwwroot\\tests\\fixtures\\html",
+      "size_kb": 1.1,
+      "file_type": "html",
+      "ok": true,
+      "confirmed": 6,
+      "possible": 2,
+      "criteria_count": 6,
+      "criteria": [
+        "1.3.2",
+        "1.3.5",
+        "1.4.1",
+        "1.4.3",
+        "2.4.7",
+        "3.2.6"
+      ],
+      "elapsed_s": 1.092,
+      "error": null
+    },
+    {
+      "name": "color_only_pass.html",
+      "source": "C:\\Users\\sabdelaziz\\Desktop\\wcag-container-extract\\wwwroot\\tests\\fixtures\\html",
+      "size_kb": 1.0,
+      "file_type": "html",
+      "ok": true,
+      "confirmed": 5,
+      "possible": 2,
+      "criteria_count": 5,
+      "criteria": [
+        "1.3.2",
+        "1.3.5",
+        "1.4.3",
+        "2.4.7",
+        "3.2.6"
+      ],
+      "elapsed_s": 1.124,
+      "error": null
+    },
+    {
+      "name": "customer_dashboard_accessible.html",
+      "source": "C:\\Users\\sabdelaziz\\Desktop\\wcag-container-extract\\wwwroot\\tests\\fixtures\\html",
+      "size_kb": 6.7,
+      "file_type": "html",
+      "ok": true,
+      "confirmed": 0,
+      "possible": 0,
+      "criteria_count": 0,
+      "criteria": [],
+      "elapsed_s": 1.185,
+      "error": null
+    },
+    {
+      "name": "customer_request_portal_mixed.html",
+      "source": "C:\\Users\\sabdelaziz\\Desktop\\wcag-container-extract\\wwwroot\\tests\\fixtures\\html",
+      "size_kb": 2.9,
+      "file_type": "html",
+      "ok": true,
+      "confirmed": 11,
+      "possible": 2,
+      "criteria_count": 9,
+      "criteria": [
+        "1.1.1",
+        "1.3.5",
+        "1.4.11",
+        "1.4.3",
+        "2.4.4",
+        "2.4.7",
+        "3.2.6",
+        "3.3.2",
+        "4.1.2"
+      ],
+      "elapsed_s": 1.328,
+      "error": null
+    },
+    {
+      "name": "focus_missing.html",
+      "source": "C:\\Users\\sabdelaziz\\Desktop\\wcag-container-extract\\wwwroot\\tests\\fixtures\\html",
+      "size_kb": 1.6,
+      "file_type": "html",
+      "ok": true,
+      "confirmed": 9,
+      "possible": 2,
+      "criteria_count": 5,
+      "criteria": [
+        "1.3.5",
+        "1.4.11",
+        "1.4.3",
+        "2.4.7",
+        "3.2.6"
+      ],
+      "elapsed_s": 1.176,
+      "error": null
+    },
+    {
+      "name": "focus_order_fail.html",
+      "source": "C:\\Users\\sabdelaziz\\Desktop\\wcag-container-extract\\wwwroot\\tests\\fixtures\\html",
+      "size_kb": 0.8,
+      "file_type": "html",
+      "ok": true,
+      "confirmed": 7,
+      "possible": 0,
+      "criteria_count": 3,
+      "criteria": [
+        "2.1.1",
+        "2.4.3",
+        "2.4.7"
+      ],
+      "elapsed_s": 1.174,
+      "error": null
+    },
+    {
+      "name": "focus_order_pass.html",
+      "source": "C:\\Users\\sabdelaziz\\Desktop\\wcag-container-extract\\wwwroot\\tests\\fixtures\\html",
+      "size_kb": 0.7,
+      "file_type": "html",
+      "ok": true,
+      "confirmed": 3,
+      "possible": 0,
+      "criteria_count": 1,
+      "criteria": [
+        "2.4.7"
+      ],
+      "elapsed_s": 1.13,
+      "error": null
+    },
+    {
+      "name": "focus_visible.html",
+      "source": "C:\\Users\\sabdelaziz\\Desktop\\wcag-container-extract\\wwwroot\\tests\\fixtures\\html",
+      "size_kb": 2.2,
+      "file_type": "html",
+      "ok": true,
+      "confirmed": 4,
+      "possible": 2,
+      "criteria_count": 4,
+      "criteria": [
+        "1.3.5",
+        "1.4.11",
+        "1.4.3",
+        "3.2.6"
+      ],
+      "elapsed_s": 1.174,
+      "error": null
+    },
+    {
+      "name": "keyboard_tabindex_bad.html",
+      "source": "C:\\Users\\sabdelaziz\\Desktop\\wcag-container-extract\\wwwroot\\tests\\fixtures\\html",
+      "size_kb": 1.0,
+      "file_type": "html",
+      "ok": true,
+      "confirmed": 9,
+      "possible": 0,
+      "criteria_count": 3,
+      "criteria": [
+        "2.1.1",
+        "2.4.3",
+        "2.4.7"
+      ],
+      "elapsed_s": 1.152,
+      "error": null
+    },
+    {
+      "name": "keyboard_tabindex_good.html",
+      "source": "C:\\Users\\sabdelaziz\\Desktop\\wcag-container-extract\\wwwroot\\tests\\fixtures\\html",
+      "size_kb": 1.1,
+      "file_type": "html",
+      "ok": true,
+      "confirmed": 0,
+      "possible": 0,
+      "criteria_count": 0,
+      "criteria": [],
+      "elapsed_s": 1.152,
+      "error": null
+    },
+    {
+      "name": "keyboard_trap_fail.html",
+      "source": "C:\\Users\\sabdelaziz\\Desktop\\wcag-container-extract\\wwwroot\\tests\\fixtures\\html",
+      "size_kb": 0.9,
+      "file_type": "html",
+      "ok": true,
+      "confirmed": 5,
+      "possible": 0,
+      "criteria_count": 5,
+      "criteria": [
+        "1.4.10",
+        "2.1.2",
+        "2.4.7",
+        "3.3.2",
+        "4.1.2"
+      ],
+      "elapsed_s": 1.199,
+      "error": null
+    },
+    {
+      "name": "keyboard_trap_pass.html",
+      "source": "C:\\Users\\sabdelaziz\\Desktop\\wcag-container-extract\\wwwroot\\tests\\fixtures\\html",
+      "size_kb": 1.8,
+      "file_type": "html",
+      "ok": true,
+      "confirmed": 7,
+      "possible": 0,
+      "criteria_count": 5,
+      "criteria": [
+        "1.3.2",
+        "2.1.1",
+        "2.4.7",
+        "3.3.2",
+        "4.1.2"
+      ],
+      "elapsed_s": 1.115,
+      "error": null
+    },
+    {
+      "name": "live_regions_test.html",
+      "source": "C:\\Users\\sabdelaziz\\Desktop\\wcag-container-extract\\wwwroot\\tests\\fixtures\\html",
+      "size_kb": 3.3,
+      "file_type": "html",
+      "ok": true,
+      "confirmed": 5,
+      "possible": 1,
+      "criteria_count": 2,
+      "criteria": [
+        "2.4.7",
+        "4.1.3"
+      ],
+      "elapsed_s": 1.198,
+      "error": null
+    },
+    {
+      "name": "meaningful_sequence_fail.html",
+      "source": "C:\\Users\\sabdelaziz\\Desktop\\wcag-container-extract\\wwwroot\\tests\\fixtures\\html",
+      "size_kb": 2.0,
+      "file_type": "html",
+      "ok": true,
+      "confirmed": 1,
+      "possible": 1,
+      "criteria_count": 2,
+      "criteria": [
+        "1.3.2",
+        "1.3.5"
+      ],
+      "elapsed_s": 1.12,
+      "error": null
+    },
+    {
+      "name": "meaningful_sequence_pass.html",
+      "source": "C:\\Users\\sabdelaziz\\Desktop\\wcag-container-extract\\wwwroot\\tests\\fixtures\\html",
+      "size_kb": 0.9,
+      "file_type": "html",
+      "ok": true,
+      "confirmed": 4,
+      "possible": 1,
+      "criteria_count": 2,
+      "criteria": [
+        "1.3.5",
+        "2.4.7"
+      ],
+      "elapsed_s": 1.148,
+      "error": null
+    },
+    {
+      "name": "missing_basics.html",
+      "source": "C:\\Users\\sabdelaziz\\Desktop\\wcag-container-extract\\wwwroot\\tests\\fixtures\\html",
+      "size_kb": 0.2,
+      "file_type": "html",
+      "ok": true,
+      "confirmed": 9,
+      "possible": 1,
+      "criteria_count": 9,
+      "criteria": [
+        "1.1.1",
+        "1.3.1",
+        "1.3.5",
+        "2.4.2",
+        "2.4.4",
+        "2.4.7",
+        "3.1.1",
+        "3.3.2",
+        "4.1.2"
+      ],
+      "elapsed_s": 1.216,
+      "error": null
+    },
+    {
+      "name": "rendered_gradient_header_pass.html",
+      "source": "C:\\Users\\sabdelaziz\\Desktop\\wcag-container-extract\\wwwroot\\tests\\fixtures\\html",
+      "size_kb": 1.7,
+      "file_type": "html",
+      "ok": true,
+      "confirmed": 0,
+      "possible": 0,
+      "criteria_count": 0,
+      "criteria": [],
+      "elapsed_s": 1.17,
+      "error": null
+    },
+    {
+      "name": "rendered_low_contrast.html",
+      "source": "C:\\Users\\sabdelaziz\\Desktop\\wcag-container-extract\\wwwroot\\tests\\fixtures\\html",
+      "size_kb": 0.5,
+      "file_type": "html",
+      "ok": true,
+      "confirmed": 1,
+      "possible": 0,
+      "criteria_count": 1,
+      "criteria": [
+        "1.4.3"
+      ],
+      "elapsed_s": 1.081,
+      "error": null
+    },
+    {
+      "name": "rendered_reflow_fail.html",
+      "source": "C:\\Users\\sabdelaziz\\Desktop\\wcag-container-extract\\wwwroot\\tests\\fixtures\\html",
+      "size_kb": 0.5,
+      "file_type": "html",
+      "ok": true,
+      "confirmed": 1,
+      "possible": 0,
+      "criteria_count": 1,
+      "criteria": [
+        "1.4.10"
+      ],
+      "elapsed_s": 1.139,
+      "error": null
+    },
+    {
+      "name": "rendered_reflow_pass.html",
+      "source": "C:\\Users\\sabdelaziz\\Desktop\\wcag-container-extract\\wwwroot\\tests\\fixtures\\html",
+      "size_kb": 0.5,
+      "file_type": "html",
+      "ok": true,
+      "confirmed": 0,
+      "possible": 0,
+      "criteria_count": 0,
+      "criteria": [],
+      "elapsed_s": 1.121,
+      "error": null
+    },
+    {
+      "name": "accessible_workbook.xlsx",
+      "source": "C:\\Users\\sabdelaziz\\Desktop\\wcag-container-extract\\wwwroot\\tests\\fixtures\\xlsx",
+      "size_kb": 5.2,
+      "file_type": "xlsx",
+      "ok": true,
+      "confirmed": 1,
+      "possible": 0,
+      "criteria_count": 1,
+      "criteria": [
+        "3.1.1"
+      ],
+      "elapsed_s": 0.287,
+      "error": null
+    },
+    {
+      "name": "color_only_no_text.xlsx",
+      "source": "C:\\Users\\sabdelaziz\\Desktop\\wcag-container-extract\\wwwroot\\tests\\fixtures\\xlsx",
+      "size_kb": 4.8,
+      "file_type": "xlsx",
+      "ok": true,
+      "confirmed": 1,
+      "possible": 1,
+      "criteria_count": 2,
+      "criteria": [
+        "1.4.1",
+        "3.1.1"
+      ],
+      "elapsed_s": 0.005,
+      "error": null
+    },
+    {
+      "name": "excessive_blank_rows.xlsx",
+      "source": "C:\\Users\\sabdelaziz\\Desktop\\wcag-container-extract\\wwwroot\\tests\\fixtures\\xlsx",
+      "size_kb": 4.8,
+      "file_type": "xlsx",
+      "ok": true,
+      "confirmed": 1,
+      "possible": 1,
+      "criteria_count": 2,
+      "criteria": [
+        "1.3.2",
+        "3.1.1"
+      ],
+      "elapsed_s": 0.007,
+      "error": null
+    },
+    {
+      "name": "freeform_layout.xlsx",
+      "source": "C:\\Users\\sabdelaziz\\Desktop\\wcag-container-extract\\wwwroot\\tests\\fixtures\\xlsx",
+      "size_kb": 4.9,
+      "file_type": "xlsx",
+      "ok": true,
+      "confirmed": 1,
+      "possible": 1,
+      "criteria_count": 2,
+      "criteria": [
+        "1.3.1",
+        "3.1.1"
+      ],
+      "elapsed_s": 0.006,
+      "error": null
+    },
+    {
+      "name": "missing_headers.xlsx",
+      "source": "C:\\Users\\sabdelaziz\\Desktop\\wcag-container-extract\\wwwroot\\tests\\fixtures\\xlsx",
+      "size_kb": 4.8,
+      "file_type": "xlsx",
+      "ok": true,
+      "confirmed": 1,
+      "possible": 0,
+      "criteria_count": 1,
+      "criteria": [
+        "3.1.1"
+      ],
+      "elapsed_s": 0.007,
+      "error": null
+    },
+    {
+      "name": "tiny_text.xlsx",
+      "source": "C:\\Users\\sabdelaziz\\Desktop\\wcag-container-extract\\wwwroot\\tests\\fixtures\\xlsx",
+      "size_kb": 4.8,
+      "file_type": "xlsx",
+      "ok": true,
+      "confirmed": 1,
+      "possible": 1,
+      "criteria_count": 2,
+      "criteria": [
+        "1.4.4",
+        "3.1.1"
+      ],
+      "elapsed_s": 0.006,
+      "error": null
+    },
+    {
+      "name": "wide_merged_cells.xlsx",
+      "source": "C:\\Users\\sabdelaziz\\Desktop\\wcag-container-extract\\wwwroot\\tests\\fixtures\\xlsx",
+      "size_kb": 4.9,
+      "file_type": "xlsx",
+      "ok": true,
+      "confirmed": 2,
+      "possible": 2,
+      "criteria_count": 3,
+      "criteria": [
+        "1.3.1",
+        "1.4.10",
+        "3.1.1"
+      ],
+      "elapsed_s": 0.006,
+      "error": null
+    },
+    {
+      "name": "sample.docx",
+      "source": "C:\\Users\\sabdelaziz\\Desktop\\wcag-container-extract\\wwwroot\\repo-public\\samples",
+      "size_kb": 36.1,
+      "file_type": "docx",
+      "ok": true,
+      "confirmed": 3,
+      "possible": 0,
+      "criteria_count": 2,
+      "criteria": [
+        "1.3.1",
+        "2.4.2"
+      ],
+      "elapsed_s": 0.161,
+      "error": null
+    },
+    {
+      "name": "sample.pptx",
+      "source": "C:\\Users\\sabdelaziz\\Desktop\\wcag-container-extract\\wwwroot\\repo-public\\samples",
+      "size_kb": 28.5,
+      "file_type": "pptx",
+      "ok": true,
+      "confirmed": 1,
+      "possible": 0,
+      "criteria_count": 1,
+      "criteria": [
+        "2.4.2"
+      ],
+      "elapsed_s": 0.017,
+      "error": null
+    },
+    {
+      "name": "04906208-docx_mixed_quality_controls.docx",
+      "source": "C:\\Users\\sabdelaziz\\Desktop\\agents\\wcag-poc\\data\\uploads",
+      "size_kb": 10.7,
+      "file_type": "docx",
+      "ok": true,
+      "confirmed": 2,
+      "possible": 1,
+      "criteria_count": 3,
+      "criteria": [
+        "1.3.1",
+        "2.4.2",
+        "3.1.1"
+      ],
+      "elapsed_s": 0.045,
+      "error": null
+    },
+    {
+      "name": "09966a23-docx_invalid_missing_alt_and_labels.docx",
+      "source": "C:\\Users\\sabdelaziz\\Desktop\\agents\\wcag-poc\\data\\uploads",
+      "size_kb": 10.9,
+      "file_type": "docx",
+      "ok": true,
+      "confirmed": 2,
+      "possible": 1,
+      "criteria_count": 3,
+      "criteria": [
+        "1.3.1",
+        "2.4.2",
+        "3.1.1"
+      ],
+      "elapsed_s": 0.041,
+      "error": null
+    },
+    {
+      "name": "0e37b332-Sample_Doc_for_Agent_Testing_-_Disability_Inclusion.docx",
+      "source": "C:\\Users\\sabdelaziz\\Desktop\\agents\\wcag-poc\\data\\uploads",
+      "size_kb": 1120.1,
+      "file_type": "docx",
+      "ok": true,
+      "confirmed": 4,
+      "possible": 3,
+      "criteria_count": 6,
+      "criteria": [
+        "1.1.1",
+        "1.3.1",
+        "1.4.3",
+        "1.4.5",
+        "2.4.2",
+        "2.4.5"
+      ],
+      "elapsed_s": 0.014,
+      "error": null
+    },
+    {
+      "name": "ee2c6c4b-Corrected_Sample_Doc_for_Agent_Testing.docx",
+      "source": "C:\\Users\\sabdelaziz\\Desktop\\agents\\wcag-poc\\data\\uploads",
+      "size_kb": 1120.1,
+      "file_type": "docx",
+      "ok": true,
+      "confirmed": 2,
+      "possible": 1,
+      "criteria_count": 3,
+      "criteria": [
+        "1.3.1",
+        "2.4.2",
+        "2.4.5"
+      ],
+      "elapsed_s": 0.015,
+      "error": null
+    },
+    {
+      "name": "ocr_test_image_of_text.docx",
+      "source": "C:\\Users\\sabdelaziz\\Desktop\\agents\\wcag-poc\\data\\uploads",
+      "size_kb": 39.9,
+      "file_type": "docx",
+      "ok": true,
+      "confirmed": 2,
+      "possible": 1,
+      "criteria_count": 3,
+      "criteria": [
+        "1.1.1",
+        "1.4.5",
+        "2.4.2"
+      ],
+      "elapsed_s": 0.031,
+      "error": null
+    },
+    {
+      "name": "15903d60-SampleSlides_Slide1.pptx",
+      "source": "C:\\Users\\sabdelaziz\\Desktop\\agents\\wcag-poc\\data\\uploads",
+      "size_kb": 1362.1,
+      "file_type": "pptx",
+      "ok": true,
+      "confirmed": 5,
+      "possible": 2,
+      "criteria_count": 5,
+      "criteria": [
+        "1.1.1",
+        "1.3.1",
+        "1.4.3",
+        "2.4.2",
+        "4.1.2"
+      ],
+      "elapsed_s": 0.006,
+      "error": null
+    },
+    {
+      "name": "37dc53b1-pptx_invalid_structure_and_descriptions.pptx",
+      "source": "C:\\Users\\sabdelaziz\\Desktop\\agents\\wcag-poc\\data\\uploads",
+      "size_kb": 36.2,
+      "file_type": "pptx",
+      "ok": true,
+      "confirmed": 3,
+      "possible": 0,
+      "criteria_count": 1,
+      "criteria": [
+        "2.4.2"
+      ],
+      "elapsed_s": 0.003,
+      "error": null
+    },
+    {
+      "name": "5dea22d2-Sample_Slides_for_Agent_Testing.pptx",
+      "source": "C:\\Users\\sabdelaziz\\Desktop\\agents\\wcag-poc\\data\\uploads",
+      "size_kb": 3312.5,
+      "file_type": "pptx",
+      "ok": true,
+      "confirmed": 6,
+      "possible": 2,
+      "criteria_count": 5,
+      "criteria": [
+        "1.1.1",
+        "1.3.1",
+        "1.4.3",
+        "2.4.2",
+        "4.1.2"
+      ],
+      "elapsed_s": 0.007,
+      "error": null
+    },
+    {
+      "name": "ca52acdd-SampleSlides_Slide2.pptx",
+      "source": "C:\\Users\\sabdelaziz\\Desktop\\agents\\wcag-poc\\data\\uploads",
+      "size_kb": 1363.6,
+      "file_type": "pptx",
+      "ok": true,
+      "confirmed": 2,
+      "possible": 1,
+      "criteria_count": 3,
+      "criteria": [
+        "1.1.1",
+        "1.4.3",
+        "2.4.2"
+      ],
+      "elapsed_s": 0.004,
+      "error": null
+    }
+  ]
+}

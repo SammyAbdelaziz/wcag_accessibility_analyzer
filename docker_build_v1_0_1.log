@@ -1,0 +1,217 @@
+#0 building with "desktop-linux" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile
+#1 transferring dockerfile: 1.17kB 0.0s done
+#1 DONE 0.1s
+
+#2 [internal] load metadata for mcr.microsoft.com/azure-functions/python:4-python3.11
+#2 DONE 0.2s
+
+#3 [internal] load .dockerignore
+#3 transferring context: 157B done
+#3 DONE 0.0s
+
+#4 [1/6] FROM mcr.microsoft.com/azure-functions/python:4-python3.11@sha256:968e3fdea0aa012ebb215444c9efc1810c7ff157b159290e43541b970315c36d
+#4 resolve mcr.microsoft.com/azure-functions/python:4-python3.11@sha256:968e3fdea0aa012ebb215444c9efc1810c7ff157b159290e43541b970315c36d 0.1s done
+#4 DONE 0.1s
+
+#5 [internal] load build context
+#5 transferring context: 669.05kB 0.1s done
+#5 DONE 0.2s
+
+#6 [2/6] RUN apt-get update && apt-get install -y --no-install-recommends     libreoffice-writer     libreoffice-impress     tesseract-ocr     tesseract-ocr-eng     poppler-utils     && apt-get clean     && rm -rf /var/lib/apt/lists/*
+#6 CACHED
+
+#7 [3/6] COPY requirements.txt /tmp/requirements.txt
+#7 CACHED
+
+#8 [4/6] RUN pip install --no-cache-dir -r /tmp/requirements.txt
+#8 CACHED
+
+#9 [5/6] RUN python -m playwright install --with-deps chromium
+#9 1.538 Installing dependencies...
+#9 1.868 Get:1 http://deb.debian.org/debian bullseye InRelease [75.1 kB]
+#9 1.892 Get:2 http://deb.debian.org/debian-security bullseye-security InRelease [27.2 kB]
+#9 1.892 Get:3 http://security.debian.org/debian-security bullseye-security InRelease [27.2 kB]
+#9 1.902 Get:4 http://deb.debian.org/debian bullseye-updates InRelease [44.0 kB]
+#9 2.213 Get:5 http://deb.debian.org/debian bullseye/main amd64 Packages [8066 kB]
+#9 2.360 Get:6 https://packages.microsoft.com/debian/11/prod bullseye InRelease [3650 B]
+#9 2.543 Get:7 http://security.debian.org/debian-security bullseye-security/main amd64 Packages [456 kB]
+#9 2.857 Get:8 http://deb.debian.org/debian-security bullseye-security/main amd64 Packages [456 kB]
+#9 3.059 Get:9 http://deb.debian.org/debian bullseye-updates/main amd64 Packages [18.8 kB]
+#9 3.373 Get:10 https://packages.microsoft.com/debian/11/prod bullseye/main all Packages [1426 B]
+#9 3.474 Get:11 https://packages.microsoft.com/debian/11/prod bullseye/main amd64 Packages [220 kB]
+#9 3.513 Get:12 https://packages.microsoft.com/debian/11/prod bullseye/main armhf Packages [38.7 kB]
+#9 3.516 Get:13 https://packages.microsoft.com/debian/11/prod bullseye/main arm64 Packages [75.8 kB]
+#9 3.957 Fetched 9511 kB in 2s (4314 kB/s)
+#9 3.957 Reading package lists...
+#9 4.469 Reading package lists...
+#9 4.971 Building dependency tree...
+#9 5.144 Reading state information...
+#9 5.339 libatk-bridge2.0-0 is already the newest version (2.38.0-1).
+#9 5.339 libatspi2.0-0 is already the newest version (2.38.0-4+deb11u1).
+#9 5.339 libatspi2.0-0 set to manually installed.
+#9 5.339 libatk1.0-0 is already the newest version (2.36.0-2).
+#9 5.339 libcairo2 is already the newest version (1.16.0-5).
+#9 5.339 libdbus-1-3 is already the newest version (1.12.28-0+deb11u1).
+#9 5.339 libfontconfig1 is already the newest version (2.13.1-4.2).
+#9 5.339 fonts-liberation is already the newest version (1:1.07.4-11).
+#9 5.339 libdrm2 is already the newest version (2.4.104-1).
+#9 5.339 libdrm2 set to manually installed.
+#9 5.339 libx11-6 is already the newest version (2:1.7.2-1+deb11u2).
+#9 5.339 libxcb1 is already the newest version (1.14-3).
+#9 5.339 libxcomposite1 is already the newest version (1:0.4.5-1).
+#9 5.339 libxdamage1 is already the newest version (1:1.1.5-2).
+#9 5.339 libxext6 is already the newest version (2:1.3.3-1.1).
+#9 5.339 libxfixes3 is already the newest version (1:5.0.3-2).
+#9 5.339 libxkbcommon0 is already the newest version (1.0.3-2).
+#9 5.339 libxkbcommon0 set to manually installed.
+#9 5.339 libxrandr2 is already the newest version (2:1.5.1-1).
+#9 5.339 libgbm1 is already the newest version (20.3.5-1).
+#9 5.339 libnspr4 is already the newest version (2:4.29-1).
+#9 5.339 libpango-1.0-0 is already the newest version (1.46.2-3).
+#9 5.339 libwayland-client0 is already the newest version (1.18.0-2~exp1.1).
+#9 5.339 libwayland-client0 set to manually installed.
+#9 5.339 libasound2 is already the newest version (1.2.4-1.1+deb11u1).
+#9 5.339 libcups2 is already the newest version (2.3.3op2-3+deb11u10).
+#9 5.339 libfreetype6 is already the newest version (2.10.4+dfsg-1+deb11u2).
+#9 5.339 libfreetype6 set to manually installed.
+#9 5.339 libglib2.0-0 is already the newest version (2.66.8-1+deb11u8).
+#9 5.339 libnss3 is already the newest version (2:3.61-1+deb11u5).
+#9 5.339 xvfb is already the newest version (2:1.20.11-1+deb11u17).
+#9 5.339 Recommended packages:
+#9 5.339   fonts-ipafont-mincho fonts-tlwg-loma
+#9 5.401 The following NEW packages will be installed:
+#9 5.401   fonts-freefont-ttf fonts-ipafont-gothic fonts-noto-color-emoji
+#9 5.402   fonts-tlwg-loma-otf fonts-unifont fonts-wqy-zenhei xfonts-cyrillic
+#9 5.402   xfonts-scalable
+#9 5.468 0 upgraded, 8 newly installed, 0 to remove and 7 not upgraded.
+#9 5.468 Need to get 27.5 MB of archives.
+#9 5.468 After this operation, 66.7 MB of additional disk space will be used.
+#9 5.468 Get:1 http://deb.debian.org/debian bullseye/main amd64 fonts-ipafont-gothic all 00303-21 [3515 kB]
+#9 5.689 Get:2 http://deb.debian.org/debian bullseye/main amd64 fonts-freefont-ttf all 20120503-10 [2552 kB]
+#9 5.823 Get:3 http://deb.debian.org/debian bullseye/main amd64 fonts-noto-color-emoji all 0~20200916-1 [9938 kB]
+#9 6.358 Get:4 http://deb.debian.org/debian bullseye/main amd64 fonts-tlwg-loma-otf all 1:0.7.2-1 [145 kB]
+#9 6.370 Get:5 http://deb.debian.org/debian bullseye/main amd64 fonts-unifont all 1:13.0.06-1 [3211 kB]
+#9 6.540 Get:6 http://deb.debian.org/debian bullseye/main amd64 fonts-wqy-zenhei all 0.9.45-8 [7479 kB]
+#9 6.951 Get:7 http://deb.debian.org/debian bullseye/main amd64 xfonts-cyrillic all 1:1.0.5 [386 kB]
+#9 6.974 Get:8 http://deb.debian.org/debian bullseye/main amd64 xfonts-scalable all 1:1.0.3-1.2 [304 kB]
+#9 7.249 debconf: delaying package configuration, since apt-utils is not installed
+#9 7.322 Fetched 27.5 MB in 2s (17.5 MB/s)
+#9 7.385 Selecting previously unselected package fonts-ipafont-gothic.
+#9 7.385 (Reading database ... 
+(Reading database ... 5%
+(Reading database ... 10%
+(Reading database ... 15%
+(Reading database ... 20%
+(Reading database ... 25%
+(Reading database ... 30%
+(Reading database ... 35%
+(Reading database ... 40%
+(Reading database ... 45%
+(Reading database ... 50%
+(Reading database ... 55%
+(Reading database ... 60%
+(Reading database ... 65%
+(Reading database ... 70%
+(Reading database ... 75%
+(Reading database ... 80%
+(Reading database ... 85%
+(Reading database ... 90%
+(Reading database ... 95%
+(Reading database ... 100%
+(Reading database ... 34948 files and directories currently installed.)
+#9 7.630 Preparing to unpack .../0-fonts-ipafont-gothic_00303-21_all.deb ...
+#9 7.668 Unpacking fonts-ipafont-gothic (00303-21) ...
+#9 8.072 Selecting previously unselected package fonts-freefont-ttf.
+#9 8.075 Preparing to unpack .../1-fonts-freefont-ttf_20120503-10_all.deb ...
+#9 8.082 Unpacking fonts-freefont-ttf (20120503-10) ...
+#9 8.357 Selecting previously unselected package fonts-noto-color-emoji.
+#9 8.360 Preparing to unpack .../2-fonts-noto-color-emoji_0~20200916-1_all.deb ...
+#9 8.367 Unpacking fonts-noto-color-emoji (0~20200916-1) ...
+#9 9.211 Selecting previously unselected package fonts-tlwg-loma-otf.
+#9 9.214 Preparing to unpack .../3-fonts-tlwg-loma-otf_1%3a0.7.2-1_all.deb ...
+#9 9.220 Unpacking fonts-tlwg-loma-otf (1:0.7.2-1) ...
+#9 9.285 Selecting previously unselected package fonts-unifont.
+#9 9.287 Preparing to unpack .../4-fonts-unifont_1%3a13.0.06-1_all.deb ...
+#9 9.295 Unpacking fonts-unifont (1:13.0.06-1) ...
+#9 9.741 Selecting previously unselected package fonts-wqy-zenhei.
+#9 9.744 Preparing to unpack .../5-fonts-wqy-zenhei_0.9.45-8_all.deb ...
+#9 9.770 Unpacking fonts-wqy-zenhei (0.9.45-8) ...
+#9 10.49 Selecting previously unselected package xfonts-cyrillic.
+#9 10.49 Preparing to unpack .../6-xfonts-cyrillic_1%3a1.0.5_all.deb ...
+#9 10.50 Unpacking xfonts-cyrillic (1:1.0.5) ...
+#9 10.61 Selecting previously unselected package xfonts-scalable.
+#9 10.61 Preparing to unpack .../7-xfonts-scalable_1%3a1.0.3-1.2_all.deb ...
+#9 10.62 Unpacking xfonts-scalable (1:1.0.3-1.2) ...
+#9 10.70 Setting up fonts-noto-color-emoji (0~20200916-1) ...
+#9 10.72 Setting up fonts-wqy-zenhei (0.9.45-8) ...
+#9 10.77 Setting up fonts-freefont-ttf (20120503-10) ...
+#9 10.79 Setting up fonts-tlwg-loma-otf (1:0.7.2-1) ...
+#9 10.80 Setting up fonts-ipafont-gothic (00303-21) ...
+#9 10.84 update-alternatives: using /usr/share/fonts/opentype/ipafont-gothic/ipag.ttf to provide /usr/share/fonts/truetype/fonts-japanese-gothic.ttf (fonts-japanese-gothic.ttf) in auto mode
+#9 10.85 Setting up xfonts-cyrillic (1:1.0.5) ...
+#9 11.00 Setting up xfonts-scalable (1:1.0.3-1.2) ...
+#9 11.07 Setting up fonts-unifont (1:13.0.06-1) ...
+#9 11.09 Processing triggers for fontconfig (2.13.1-4.2) ...
+#9 11.28 Downloading Chrome for Testing 148.0.7778.96 (playwright chromium v1223) from https://cdn.playwright.dev/builds/cft/148.0.7778.96/linux64/chrome-linux64.zip
+#9 12.21 |                                                                                |   0% of 175.4 MiB
+#9 13.19 |ΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûá                                                                        |  10% of 175.4 MiB
+#9 14.08 |ΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûá                                                                |  20% of 175.4 MiB
+#9 15.23 |ΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûá                                                        |  30% of 175.4 MiB
+#9 16.25 |ΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûá                                                |  40% of 175.4 MiB
+#9 17.15 |ΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûá                                        |  50% of 175.4 MiB
+#9 18.15 |ΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûá                                |  60% of 175.4 MiB
+#9 19.12 |ΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûá                        |  70% of 175.4 MiB
+#9 19.95 |ΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûá                |  80% of 175.4 MiB
+#9 20.85 |ΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûá        |  90% of 175.4 MiB
+#9 21.86 |ΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûá| 100% of 175.4 MiB
+#9 28.00 Chrome for Testing 148.0.7778.96 (playwright chromium v1223) downloaded to /opt/ms-playwright/chromium-1223
+#9 28.00 Downloading FFmpeg (playwright ffmpeg v1011) from https://cdn.playwright.dev/dbazure/download/playwright/builds/ffmpeg/1011/ffmpeg-linux.zip
+#9 28.83 |                                                                                |   0% of 2.3 MiB
+#9 28.86 |ΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûá                                                                        |  10% of 2.3 MiB
+#9 28.89 |ΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûá                                                                |  20% of 2.3 MiB
+#9 28.90 |ΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûá                                                        |  30% of 2.3 MiB
+#9 28.92 |ΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûá                                                |  40% of 2.3 MiB
+#9 28.93 |ΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûá                                        |  50% of 2.3 MiB
+#9 28.95 |ΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûá                                |  60% of 2.3 MiB
+#9 28.96 |ΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûá                        |  70% of 2.3 MiB
+#9 28.98 |ΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûá                |  80% of 2.3 MiB
+#9 28.99 |ΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûá        |  90% of 2.3 MiB
+#9 29.00 |ΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûá| 100% of 2.3 MiB
+#9 29.12 FFmpeg (playwright ffmpeg v1011) downloaded to /opt/ms-playwright/ffmpeg-1011
+#9 29.12 Downloading Chrome Headless Shell 148.0.7778.96 (playwright chromium-headless-shell v1223) from https://cdn.playwright.dev/builds/cft/148.0.7778.96/linux64/chrome-headless-shell-linux64.zip
+#9 29.94 |                                                                                |   0% of 113.2 MiB
+#9 30.60 |ΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûá                                                                        |  10% of 113.2 MiB
+#9 31.27 |ΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûá                                                                |  20% of 113.2 MiB
+#9 31.93 |ΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûá                                                        |  30% of 113.2 MiB
+#9 32.70 |ΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûá                                                |  40% of 113.2 MiB
+#9 33.38 |ΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûá                                        |  50% of 113.2 MiB
+#9 33.99 |ΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûá                                |  60% of 113.2 MiB
+#9 34.62 |ΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûá                        |  70% of 113.2 MiB
+#9 35.23 |ΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûá                |  80% of 113.2 MiB
+#9 35.87 |ΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûá        |  90% of 113.2 MiB
+#9 36.48 |ΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûáΓûá| 100% of 113.2 MiB
+#9 40.74 Chrome Headless Shell 148.0.7778.96 (playwright chromium-headless-shell v1223) downloaded to /opt/ms-playwright/chromium_headless_shell-1223
+#9 DONE 41.2s
+
+#10 [6/6] COPY . /home/site/wwwroot
+#10 DONE 0.1s
+
+#11 exporting to image
+#11 exporting layers
+#11 exporting layers 25.2s done
+#11 exporting manifest sha256:541701ce1b8a7fd8b052c97fbe009c375e1d9db0ad9ba9ffa32a32eea05e73da 0.0s done
+#11 exporting config sha256:bcc933510f6426e425848c9febf50bc768b6cf7b7338f95d8c8d96c364725a5b 0.0s done
+#11 exporting attestation manifest sha256:7aad230d52a0a983167fe987fffbfef28cad138de581ae86d7330f69a15b4434 0.0s done
+#11 exporting manifest list sha256:0f26c0a5df353abd316c377b798360959e2312ce06e6e8773c8dba6d37a04d1b
+#11 exporting manifest list sha256:0f26c0a5df353abd316c377b798360959e2312ce06e6e8773c8dba6d37a04d1b 0.0s done
+#11 naming to acrwcag1965.azurecr.io/wcag-analyzer:validate-pw-20260518-1706 done
+#11 unpacking to acrwcag1965.azurecr.io/wcag-analyzer:validate-pw-20260518-1706
+#11 unpacking to acrwcag1965.azurecr.io/wcag-analyzer:validate-pw-20260518-1706 11.1s done
+#11 naming to acrwcag1965.azurecr.io/wcag-analyzer:v1.0.1-phase1 done
+#11 unpacking to acrwcag1965.azurecr.io/wcag-analyzer:v1.0.1-phase1 0.1s done
+#11 naming to acrwcag1965.azurecr.io/wcag-analyzer:latest
+#11 naming to acrwcag1965.azurecr.io/wcag-analyzer:latest 0.0s done
+#11 unpacking to acrwcag1965.azurecr.io/wcag-analyzer:latest 0.1s done
+#11 DONE 37.0s

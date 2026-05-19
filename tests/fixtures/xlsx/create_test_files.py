@@ -182,22 +182,31 @@ def create_tiny_text_workbook():
 
 
 def create_missing_column_headers_workbook():
-    """Create a workbook without column headers (WCAG 1.3.1 issue)."""
+    """Create a workbook without column headers (WCAG 1.3.1 issue).
+
+    Uses ≥4 rows of purely numeric data so the analyzer's heuristics
+    cannot infer that row 1 is a clean-but-unformatted header row.
+    This represents a realistic raw-numeric dump (e.g. exported sensor
+    or sales log) where the column meanings are entirely lost to AT.
+    """
     wb = Workbook()
     ws = wb.active
     ws.title = "NoHeaders"
-    
+
     wb.properties.title = "Report Without Headers"
-    
-    # Data without headers - starts directly with values
-    ws['A1'] = "Alice"
-    ws['B1'] = "Engineering"
-    ws['C1'] = 85000
-    
-    ws['A2'] = "Bob"
-    ws['B2'] = "Sales"
-    ws['C2'] = 65000
-    
+
+    # Numeric data without headers - 5 data rows, all numeric.
+    data = [
+        (85000, 30, 5),
+        (65000, 28, 3),
+        (70000, 35, 8),
+        (90000, 40, 12),
+        (72000, 32, 6),
+    ]
+    for row_idx, row_data in enumerate(data, 1):
+        for col_idx, value in enumerate(row_data, 1):
+            ws.cell(row=row_idx, column=col_idx, value=value)
+
     return wb
 
 

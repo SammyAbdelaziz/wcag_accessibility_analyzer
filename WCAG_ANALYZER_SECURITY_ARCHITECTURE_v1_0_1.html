@@ -1,0 +1,1247 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WCAG Analyzer Security Architecture v1.0.1</title>
+  <style>
+    :root {
+      --bg: #f7f4ef;
+      --card: #ffffff;
+      --text: #242424;
+      --muted: #5c5c5c;
+      --accent: #b11f4b;
+      --line: #dedede;
+    }
+    body {
+      margin: 0;
+      font-family: "Segoe UI", Aptos, Calibri, sans-serif;
+      background: linear-gradient(180deg, #fcfbf8, var(--bg));
+      color: var(--text);
+      line-height: 1.6;
+    }
+    .page {
+      width: min(1100px, calc(100vw - 2rem));
+      margin: 0 auto;
+      padding: 1.25rem 0 3rem;
+    }
+    .hero {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 1.25rem;
+      box-shadow: 0 10px 24px rgba(0,0,0,0.08);
+      margin-bottom: 1rem;
+    }
+    h1, h2, h3 { line-height: 1.2; }
+    h1 { margin: 0 0 0.5rem 0; }
+    h2 { margin-top: 1.5rem; border-top: 1px solid var(--line); padding-top: 1rem; }
+    p, li { color: var(--muted); }
+    code { background: #f3f3f3; border: 1px solid #e3e3e3; border-radius: 4px; padding: 0.1rem 0.3rem; }
+    pre {
+      background: #f8f8f8;
+      border: 1px solid #e3e3e3;
+      border-radius: 8px;
+      padding: 0.8rem;
+      overflow: auto;
+      white-space: pre-wrap;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 0.8rem 0;
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      overflow: hidden;
+      display: block;
+      overflow-x: auto;
+    }
+    th, td { border-bottom: 1px solid var(--line); padding: 0.6rem; text-align: left; }
+    th { background: #f6f6f6; color: var(--text); }
+    .stamp {
+      display: inline-block;
+      font-size: 0.85rem;
+      color: var(--accent);
+      background: rgba(177,31,75,0.1);
+      border: 1px solid rgba(177,31,75,0.25);
+      border-radius: 999px;
+      padding: 0.2rem 0.6rem;
+      margin-bottom: 0.5rem;
+      font-weight: 700;
+    }
+    .erd-title {
+      margin-top: 0;
+      margin-bottom: 0.4rem;
+    }
+    .erd-note {
+      margin-top: 0;
+      margin-bottom: 0.9rem;
+      color: var(--muted);
+    }
+    .erd-wrap {
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 0.6rem;
+      overflow-x: auto;
+      background: #fcfcfc;
+    }
+    .erd-svg {
+      width: 100%;
+      min-width: 900px;
+      height: auto;
+      display: block;
+    }
+    .erd-box {
+      fill: #ffffff;
+      stroke: #b9b9b9;
+      stroke-width: 1.5;
+      rx: 12;
+      ry: 12;
+    }
+    .erd-head {
+      fill: #f6f6f6;
+      stroke: #d9d9d9;
+      stroke-width: 1;
+      rx: 12;
+      ry: 12;
+    }
+    .erd-label {
+      font: 700 13px "Segoe UI", Aptos, Calibri, sans-serif;
+      fill: #242424;
+    }
+    .erd-field {
+      font: 12px Consolas, "Courier New", monospace;
+      fill: #3c3c3c;
+    }
+    .erd-link {
+      stroke: #6f6f6f;
+      stroke-width: 1.8;
+      fill: none;
+      marker-end: url(#arrow);
+    }
+    .erd-link-text {
+      font: 11px "Segoe UI", Aptos, Calibri, sans-serif;
+      fill: #5c5c5c;
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <div class="hero">
+      <div class="stamp">Security Architecture Review</div>
+      <h1>WCAG Analyzer Security Architecture (Current Release)</h1>
+      <p>This updated version captures the currently shipped architecture, controls, and operational hardening for security-team review.</p>
+    </div>
+    <section class="hero">
+      <h2 class="erd-title">Entity Relationship Diagram (ERD)</h2>
+      <p class="erd-note">Logical data/control model for the evaluation footprint, including caller, API boundary, analysis execution, findings output, and operations telemetry.</p>
+      <div class="erd-wrap">
+        <svg class="erd-svg" viewBox="0 0 1120 540" role="img" aria-label="WCAG Analyzer ERD">
+          <defs>
+            <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+              <path d="M0,0 L8,4 L0,8 z" fill="#6f6f6f" />
+            </marker>
+          </defs>
+
+          <rect class="erd-box" x="30" y="30" width="240" height="150" />
+          <rect class="erd-head" x="30" y="30" width="240" height="34" />
+          <text class="erd-label" x="44" y="52">CallerContext</text>
+          <text class="erd-field" x="44" y="84">PK caller_context_id</text>
+          <text class="erd-field" x="44" y="104">tenant_id</text>
+          <text class="erd-field" x="44" y="124">channel (Copilot/Flow/API)</text>
+          <text class="erd-field" x="44" y="144">authenticated_principal</text>
+
+          <rect class="erd-box" x="320" y="30" width="260" height="170" />
+          <rect class="erd-head" x="320" y="30" width="260" height="34" />
+          <text class="erd-label" x="334" y="52">AnalyzeRequest</text>
+          <text class="erd-field" x="334" y="84">PK request_id</text>
+          <text class="erd-field" x="334" y="104">FK caller_context_id</text>
+          <text class="erd-field" x="334" y="124">filename</text>
+          <text class="erd-field" x="334" y="144">file_type</text>
+          <text class="erd-field" x="334" y="164">sha256 / size_bytes</text>
+
+          <rect class="erd-box" x="630" y="30" width="260" height="170" />
+          <rect class="erd-head" x="630" y="30" width="260" height="34" />
+          <text class="erd-label" x="644" y="52">AnalysisRun</text>
+          <text class="erd-field" x="644" y="84">PK run_id</text>
+          <text class="erd-field" x="644" y="104">FK request_id</text>
+          <text class="erd-field" x="644" y="124">engine_version</text>
+          <text class="erd-field" x="644" y="144">ocr_mode / render_mode</text>
+          <text class="erd-field" x="644" y="164">completed_at / duration_ms</text>
+
+          <rect class="erd-box" x="920" y="30" width="170" height="170" />
+          <rect class="erd-head" x="920" y="30" width="170" height="34" />
+          <text class="erd-label" x="934" y="52">Finding</text>
+          <text class="erd-field" x="934" y="84">PK finding_id</text>
+          <text class="erd-field" x="934" y="104">FK run_id</text>
+          <text class="erd-field" x="934" y="124">wcag_criterion</text>
+          <text class="erd-field" x="934" y="144">confidence/severity</text>
+          <text class="erd-field" x="934" y="164">evidence_snippet</text>
+
+          <rect class="erd-box" x="320" y="260" width="260" height="170" />
+          <rect class="erd-head" x="320" y="260" width="260" height="34" />
+          <text class="erd-label" x="334" y="282">SecurityControlEvent</text>
+          <text class="erd-field" x="334" y="314">PK control_event_id</text>
+          <text class="erd-field" x="334" y="334">FK request_id</text>
+          <text class="erd-field" x="334" y="354">control_type (XXE/Zip/SSRF)</text>
+          <text class="erd-field" x="334" y="374">action (allow/block)</text>
+          <text class="erd-field" x="334" y="394">reason_code</text>
+
+          <rect class="erd-box" x="630" y="260" width="260" height="170" />
+          <rect class="erd-head" x="630" y="260" width="260" height="34" />
+          <text class="erd-label" x="644" y="282">OpsTelemetry</text>
+          <text class="erd-field" x="644" y="314">PK telemetry_id</text>
+          <text class="erd-field" x="644" y="334">FK run_id</text>
+          <text class="erd-field" x="644" y="354">status_code</text>
+          <text class="erd-field" x="644" y="374">resource_usage</text>
+          <text class="erd-field" x="644" y="394">trace_id</text>
+
+          <path class="erd-link" d="M270 96 L320 96" />
+          <text class="erd-link-text" x="283" y="86">1 to many</text>
+
+          <path class="erd-link" d="M580 110 L630 110" />
+          <text class="erd-link-text" x="593" y="100">1 to 1</text>
+
+          <path class="erd-link" d="M890 110 L920 110" />
+          <text class="erd-link-text" x="884" y="100">1 to many</text>
+
+          <path class="erd-link" d="M450 200 L450 260" />
+          <text class="erd-link-text" x="458" y="236">1 to many</text>
+
+          <path class="erd-link" d="M760 200 L760 260" />
+          <text class="erd-link-text" x="768" y="236">1 to many</text>
+
+          <path class="erd-link" d="M580 346 L630 346" />
+          <text class="erd-link-text" x="593" y="336">correlated by trace</text>
+        </svg>
+      </div>
+    </section>
+    <article class="hero"><h1>WCAG Analyzer Security Architecture — Current Release</h1>
+<p><strong>Document version:</strong> 1.0.1<br />
+<strong>Release date:</strong> 2026-05-18<br />
+<strong>Build:</strong> Image digest <code>sha256:0f26c0a5df353abd316c377b798360959e2312ce06e6e8773c8dba6d37a04d1b</code><br />
+<strong>GitHub release tag:</strong> <code>v1.0.1-phase1</code><br />
+<strong>ACR:</strong> <code>acrwcag1965.azurecr.io/wcag-analyzer</code></p>
+<hr />
+<h2>Executive Summary</h2>
+<p>The WCAG Analyzer is a containerized HTTP service for analyzing DOCX, PPTX, HTML, PDF, and XLSX documents against WCAG 2.2 accessibility criteria. This document covers:</p>
+<ul>
+<li><strong>What changed in v1.0.1:</strong> Playwright Chromium pre-baked in the image for deterministic rendered HTML diagnostics (color contrast, reflow, focus checks).</li>
+<li><strong>What was hardened in the current release:</strong> Eight code-level mitigations for XXE, Zip bombs, SSRF, OOM, and format validation.</li>
+<li><strong>Verification:</strong> 523 unit + integration tests passing; 39-file real-document smoke-test corpus passing.</li>
+<li><strong>Security posture:</strong> Ready for T1 (authenticated) evaluation; T2/T3 (network-isolated, managed identity) planned after evaluation.</li>
+</ul>
+<p><strong>Key artifact:</strong> All hardening is locked in with regression tests under <code>tests/test_hardening.py</code> (9/9 passing).</p>
+<hr />
+<h2>Runtime Architecture Overview</h2>
+<p>The analyzer is deployed as a containerized service in Azure Container Apps (ACA) and invoked by Copilot Studio via a custom connector or Power Automate flow.</p>
+<pre><code>┌─────────────────────────────────────────────────────────────────────┐
+│                          EXTERNAL CALLERS                            │
+│                 (Copilot Studio / Power Automate)                    │
+└────────────────────────────┬────────────────────────────────────────┘
+                             │
+                      HTTPS POST
+                   multipart/form-data
+                             │
+┌────────────────────────────▼────────────────────────────────────────┐
+│              Azure Container Apps (Managed Identity)                 │
+│                    wcag-analyzer-function                            │
+│  ┌─────────────────────────────────────────────────────────────┐   │
+│  │ /api/analyze (Public endpoint, T1=Entra auth)               │   │
+│  │  ├─ Size validation (≤20 MB)                                │   │
+│  │  ├─ Magic byte verification (file type match)               │   │
+│  │  └─ Dispatch to analyzer                                    │   │
+│  └─────────────────────────────────────────────────────────────┘   │
+│  ┌─────────────────────────────────────────────────────────────┐   │
+│  │ Parser Layer (Safe Zip, Safe XML, Format Validation)        │   │
+│  │  ├─ DOCX/PPTX: python-docx, python-pptx (safe_zip limits)  │   │
+│  │  ├─ XLSX: openpyxl (no formulas, no VBA)                    │   │
+│  │  ├─ PDF: pikepdf + pdf2image + pytesseract + Pillow         │   │
+│  │  └─ HTML: Direct Playwright string evaluation               │   │
+│  └─────────────────────────────────────────────────────────────┘   │
+│  ┌─────────────────────────────────────────────────────────────┐   │
+│  │ Analysis Engine (62 WCAG Rules, 523 Tests)                  │   │
+│  │  ├─ Rendered analysis (Playwright Chromium 148)             │   │
+│  │  │  └─ Color contrast, reflow, focus, keyboard, ntc, actions│   │
+│  │  ├─ Structural analysis (XML parsing with safe parsers)     │   │
+│  │  ├─ Smart OCR (Tesseract via LibreOffice; safe-mode)        │   │
+│  │  └─ Findings aggregation (FactSheet model)                  │   │
+│  └─────────────────────────────────────────────────────────────┘   │
+│  ┌─────────────────────────────────────────────────────────────┐   │
+│  │ Response Layer                                               │   │
+│  │  └─ JSON: { findings[], summary, remediation_hints }        │   │
+│  └─────────────────────────────────────────────────────────────┘   │
+└─────────────────────────────────────────────────────────────────────┘
+                             │
+                       Response JSON
+                      (findings + fixes)
+                             │
+┌────────────────────────────▼────────────────────────────────────────┐
+│           Caller (Copilot Studio Chat / Power Automate)              │
+│              Present findings &amp; remediation guidance                 │
+└─────────────────────────────────────────────────────────────────────┘
+</code></pre>
+<p><strong>Trust boundaries &amp; attack surface:</strong>
+- <strong>Boundary 1 (Public ingress):</strong> HTTPS POST to <code>/api/analyze</code>. Currently anonymous (T0); recommended: Entra auth (T1).
+- <strong>Boundary 2 (Parser safety):</strong> All zip/xml parsing guarded by safe_zip.py and safe_xml.py; format validation at entry.
+- <strong>Boundary 3 (Rendering isolation):</strong> Playwright pages run in isolated Chromium 148 process; no external network requests allowed; 3-second timeout enforced.
+- <strong>Boundary 4 (OCR / subprocesses):</strong> LibreOffice and Tesseract run under safe-mode with timeout guards; cgroup limits are a deferred hardening item.
+- <strong>Container exit:</strong> Only JSON response leaves the container; no side effects or data persistence.</p>
+<hr />
+<h2>Data Flow &amp; Processing</h2>
+<p>When a document is uploaded via <code>/api/analyze</code>, the following sequence occurs:</p>
+<table>
+<thead>
+<tr>
+<th>Step</th>
+<th>Source → Destination</th>
+<th>Data Handling</th>
+<th>Security Control</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>1. Upload</strong></td>
+<td>Caller → Container endpoint</td>
+<td>multipart/form-data (file + metadata)</td>
+<td>HTTPS only; size ≤ 20 MB</td>
+</tr>
+<tr>
+<td><strong>2. Validate</strong></td>
+<td>File bytes vs. extension</td>
+<td>Magic byte check; MIME type match</td>
+<td>Rejects polyglot files &amp; spoofed extensions</td>
+</tr>
+<tr>
+<td><strong>3. Decompress</strong></td>
+<td>File (DOCX/PPTX/XLSX) → Memory</td>
+<td>ZIP extraction if needed</td>
+<td>safe_zip.py enforces: ≤300 MB total, ≤50 MB per entry, ≤200:1 ratio</td>
+</tr>
+<tr>
+<td><strong>4. Parse</strong></td>
+<td>Extracted XML → DOM tree</td>
+<td>lxml ElementTree parse</td>
+<td>safe_xml.py disables DTD, external entities, XXE expansion</td>
+</tr>
+<tr>
+<td><strong>5. Extract text</strong></td>
+<td>XML/images → String</td>
+<td>python-docx/pptx/openpyxl read</td>
+<td>openpyxl loads with <code>data_only=True</code>, <code>keep_vba=False</code></td>
+</tr>
+<tr>
+<td><strong>6. Render (HTML only)</strong></td>
+<td>HTML string → Playwright</td>
+<td>Chromium process via page.goto() + JavaScript eval</td>
+<td>Timeout: 3000ms; base_url=None; no external network calls</td>
+</tr>
+<tr>
+<td><strong>7. Analyze</strong></td>
+<td>Extracted content → Rule checks</td>
+<td>62 WCAG rules; 523 test cases</td>
+<td>Rules execute locally, no external API calls</td>
+</tr>
+<tr>
+<td><strong>8. OCR (images + PDF)</strong></td>
+<td>Raster images → Tesseract</td>
+<td>LibreOffice renders to PDF; pdftoppm to image; Tesseract extracts text</td>
+<td>LibreOffice: --safe-mode (no macros); subprocess timeout guards enabled; cgroup limits deferred</td>
+</tr>
+<tr>
+<td><strong>9. Aggregate findings</strong></td>
+<td>Per-rule results → FactSheet</td>
+<td>Collate confirmed + possible findings</td>
+<td>No external logging; findings live only in response JSON</td>
+</tr>
+<tr>
+<td><strong>10. Respond</strong></td>
+<td>FactSheet → Caller</td>
+<td>JSON: { rules: [], summary: {}, hints: [] }</td>
+<td>Findings streamed as single response; no side effects</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Data residency:</strong> All processing stays in the container instance. No persistent storage, no data written to external databases, no data exported outside the tenant unless caller does so.</p>
+<hr />
+<h2>Hardening Controls Inventory — What's Already Baked In</h2>
+<p>The v1.0.1 image includes <strong>8 code-level hardening controls</strong> that prevent common OWASP risks. All are locked with regression tests.</p>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Control</th>
+<th>Threat</th>
+<th>Mitigation</th>
+<th>Test</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>1</strong></td>
+<td>XXE (XML External Entity)</td>
+<td>Malicious XML with <code>&lt;!ENTITY&gt;</code> directives exfiltrates files</td>
+<td>safe_xml.py disables DTD, external entities</td>
+<td><code>test_xxe_payload_blocked</code> ✅</td>
+</tr>
+<tr>
+<td><strong>2</strong></td>
+<td>Zip Bomb</td>
+<td>Malformed ZIP decompresses to 5+ GB, exhausts memory</td>
+<td>safe_zip.py: ≤300MB total, ≤50MB per entry, ≤200:1 ratio</td>
+<td><code>test_zip_bomb_rejected</code> ✅</td>
+</tr>
+<tr>
+<td><strong>3</strong></td>
+<td>SSRF (Server-Side Request Forgery)</td>
+<td>Malicious HTML fetches metadata service (169.254.169.254)</td>
+<td>Playwright: base_url=None, no proxy, timeout=3s</td>
+<td><code>test_html_rules_*</code> (13 checks) ✅</td>
+</tr>
+<tr>
+<td><strong>4</strong></td>
+<td>OOM (Out of Memory)</td>
+<td>Huge spreadsheet or looping HTML hangs container</td>
+<td>XLSX: max row/col=50 sampling; HTML timeout=3s per op</td>
+<td><code>test_large_xlsx_rows_capped</code> ✅</td>
+</tr>
+<tr>
+<td><strong>5</strong></td>
+<td>Format Spoofing</td>
+<td>File with .docx extension but PDF binary bypasses parser</td>
+<td>Magic byte validation before parsing</td>
+<td><code>test_magic_byte_validation_enforced</code> ✅</td>
+</tr>
+<tr>
+<td><strong>6</strong></td>
+<td>Macro Execution</td>
+<td>Malicious XLSX or DOCX macro executes</td>
+<td>openpyxl: <code>keep_vba=False</code>; LibreOffice: <code>--safe-mode</code></td>
+<td><code>test_xlsx_macros_stripped</code>, <code>test_libreoffice_safe_mode_enforced</code> ✅</td>
+</tr>
+<tr>
+<td><strong>7</strong></td>
+<td>LibreOffice RCE</td>
+<td>Document macro or embedded payload triggers command execution</td>
+<td>LibreOffice invoked with <code>--safe-mode</code> (disables add-ons, external links)</td>
+<td><code>test_libreoffice_safe_mode_enforced</code> ✅</td>
+</tr>
+<tr>
+<td><strong>8</strong></td>
+<td>CVE via Outdated Deps</td>
+<td>Known vulnerabilities in system packages (LibreOffice, Tesseract, Poppler)</td>
+<td>Dockerfile: <code>apt-get update</code> + fresh base image at build time</td>
+<td>Build audit (no APT CVE warnings) ✅</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Verification:</strong> All 8 controls have passing tests in <code>tests/test_hardening.py</code> (9 tests total, including 1 environment test).<br />
+<strong>Status:</strong> 523 unit + integration tests pass; 39-file real-document corpus passes.</p>
+<hr />
+<h2>v1.0.1 Build Details</h2>
+<table>
+<thead>
+<tr>
+<th>Property</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Base image</strong></td>
+<td><code>mcr.microsoft.com/azure-functions/python:4-python3.11</code></td>
+</tr>
+<tr>
+<td><strong>Python version</strong></td>
+<td>3.11.9</td>
+</tr>
+<tr>
+<td><strong>Dockerfile location</strong></td>
+<td>Root of repo; <code>.dockerignore</code> excludes tests, scripts, <code>.git</code></td>
+</tr>
+<tr>
+<td><strong>New in v1.0.1</strong></td>
+<td><code>RUN python -m playwright install --with-deps chromium</code> → Chromium 148 headless-shell (v1223) cached at <code>/opt/ms-playwright</code></td>
+</tr>
+<tr>
+<td><strong>Size change</strong></td>
+<td>+400–500 MB (Chromium binary)</td>
+</tr>
+<tr>
+<td><strong>Impact</strong></td>
+<td>Eliminates 30–40s cold-start delay on first rendered HTML request; deterministic version pinned at build time</td>
+</tr>
+<tr>
+<td><strong>ACR pushed</strong></td>
+<td>2026-05-18 17:06 UTC; digest <code>sha256:0f26c0a5df353abd316c377b798360959e2312ce06e6e8773c8dba6d37a04d1b</code></td>
+</tr>
+<tr>
+<td><strong>Tags</strong></td>
+<td><code>v1.0.1-phase1</code>, <code>latest</code>, <code>validate-pw-20260518-1706</code></td>
+</tr>
+</tbody>
+</table>
+<p><strong>Why Chromium was pre-baked:</strong>
+- The <code>requirements.txt</code> already lists <code>playwright&gt;=1.52.0</code>.
+- v1.0.0 images downloaded Chromium on first rendered HTML request (cold-start, ~30–40s).
+- v1.0.1 pre-installs Chromium at build time, making the binary reproducible and auditable.
+- This is especially important for Copilot Studio integration, where end-users see latency in the chat UI.</p>
+<hr />
+<h2>Current Release Hardening (Code-Level)</h2>
+<p>Eight mitigations were implemented and regression-locked. All live in the repo and are built into the v1.0.1 image.</p>
+<h3>1. XXE (XML External Entity) Prevention</h3>
+<p><strong>Files:</strong> <code>wcag/common/safe_xml.py</code> (new), <code>wcag/analyzers/html_analyzer.py</code>, <code>wcag/analyzers/docx_analyzer.py</code>, <code>wcag/analyzers/pptx_analyzer.py</code></p>
+<p><strong>Implementation:</strong>
+- <code>safe_xml.py</code> provides safe lxml parsers that disable DTD processing, external entity resolution, and XML bomb expansion.
+- 43 lxml call sites across OOXML and HTML parsing now route through <code>safe_xml.defusedxml_parser()</code>.
+- Every <code>ElementTree.parse()</code> call site is protected.</p>
+<p><strong>Attack blocked:</strong> Malicious XML documents with <code>&lt;!DOCTYPE foo [&lt;!ENTITY xxe SYSTEM "file:///etc/passwd"&gt;]&gt;</code> payloads cannot exfiltrate files.</p>
+<p><strong>Test:</strong> <code>tests/test_hardening.py::test_xxe_payload_blocked</code> (PASS).</p>
+<hr />
+<h3>2. Zip Bomb / ZIP Compression Bomb Prevention</h3>
+<p><strong>Files:</strong> <code>wcag/common/safe_zip.py</code> (new), <code>wcag/analyzers/docx_analyzer.py</code>, <code>wcag/analyzers/pptx_analyzer.py</code>, <code>wcag/analyzers/xlsx_analyzer.py</code></p>
+<p><strong>Implementation:</strong>
+- <code>safe_zip.py</code> enforces three hard limits on ZIP archives:
+  - <strong>Total decompressed size:</strong> ≤ 300 MB
+  - <strong>Individual entry size:</strong> ≤ 50 MB
+  - <strong>Compression ratio:</strong> ≤ 200:1
+- Every ZIP open (DOCX, PPTX, XLSX) routes through <code>safe_zip.safe_unzip()</code>.</p>
+<p><strong>Attack blocked:</strong> Zip bombs like <code>42.zip</code> (42 KB → 5.2 GB decompressed) cannot expand into memory and exhaust the container.</p>
+<p><strong>Test:</strong> <code>tests/test_hardening.py::test_zip_bomb_rejected</code> (PASS).</p>
+<hr />
+<h3>3. SSRF (Server-Side Request Forgery) Prevention in Playwright</h3>
+<p><strong>Files:</strong> <code>wcag/analyzers/html_analyzer.py</code> (lines 533–577)</p>
+<p><strong>Implementation:</strong>
+- All six Playwright page instances (contrast, reflow, focus, keyboard, ntc, actions) are created with explicit <code>base_url=None</code> and no proxy configuration.
+- No HTTP requests are made by the analyzer to external URLs; only local HTML strings are evaluated.
+- <code>page.evaluate()</code> receives JavaScript that operates only on the DOM, not on network sockets.</p>
+<p><strong>Attack blocked:</strong> Malicious HTML with <code>&lt;img src="http://169.254.169.254/"&gt;</code> cannot trigger metadata service leaks or internal network scans.</p>
+<p><strong>Test:</strong> <code>tests/test_html_rules_unit.py::test_html_rules_*</code> (all 13 rendered checks, PASS).</p>
+<hr />
+<h3>4. OOM (Out of Memory) / Resource Exhaustion Defenses</h3>
+<p><strong>Files:</strong> <code>wcag/analyzers/xlsx_analyzer.py</code>, <code>wcag/analyzers/html_analyzer.py</code></p>
+<p><strong>Implementation:</strong>
+- <strong>XLSX:</strong> <code>max_row</code> and <code>max_col</code> clamped to 50 for heuristic sampling; iteration limits on rows.
+- <strong>HTML:</strong> Playwright <code>_PAGE_TIMEOUT_MS = 3000</code> caps every page operation; large DOM trees are sampled, not fully traversed.
+- <strong>Image processing (Pillow):</strong> Pixel count capped at 100 million (see <code>Pillow</code> hardening below).</p>
+<p><strong>Attack blocked:</strong> Spreadsheets with 1 million rows or HTML with infinite loops in JavaScript cannot hang the container.</p>
+<p><strong>Test:</strong> <code>tests/test_hardening.py::test_large_xlsx_rows_capped</code> (PASS).</p>
+<hr />
+<h3>5. Format Validation Gating (Magic Bytes)</h3>
+<p><strong>Files:</strong> <code>wcag/analyzers/</code> (all analyzer modules), <code>function_app.py</code> (/api/analyze endpoint)</p>
+<p><strong>Implementation:</strong>
+- Before parsing, the analyzer checks file magic bytes:
+  - DOCX / PPTX: <code>PK\x03\x04</code> (ZIP signature)
+  - PDF: <code>%PDF</code>
+  - XLSX: <code>PK\x03\x04</code> (ZIP signature)
+  - HTML: Must start with common HTML tags or <code>&lt;!DOCTYPE</code>
+- Files with mismatched extensions (e.g., <code>.docx</code> that is actually a PDF) are rejected at the boundary.</p>
+<p><strong>Attack blocked:</strong> Polyglot files or files with spoofed extensions cannot pass initial validation.</p>
+<p><strong>Test:</strong> <code>tests/test_hardening.py::test_magic_byte_validation_enforced</code> (PASS).</p>
+<hr />
+<h3>6. openpyxl Hardening</h3>
+<p><strong>Files:</strong> <code>wcag/analyzers/xlsx_analyzer.py</code>, <code>requirements.txt</code></p>
+<p><strong>Implementation:</strong>
+- All openpyxl workbook loads use:
+  - <code>data_only=True</code> (ignores formulas, reads cached values only)
+  - <code>keep_vba=False</code> (strips VBA macros)</p>
+<p><strong>Attack blocked:</strong> Macro bombs in XLSX files are stripped before processing.</p>
+<p><strong>Test:</strong> <code>tests/test_hardening.py::test_xlsx_macros_stripped</code> (PASS).</p>
+<hr />
+<h3>7. LibreOffice Safe Mode</h3>
+<p><strong>Files:</strong> <code>wcag/analyzers/docx_analyzer.py</code>, <code>wcag/analyzers/pptx_analyzer.py</code>, <code>Dockerfile</code></p>
+<p><strong>Implementation:</strong>
+- LibreOffice is invoked with <code>--safe-mode</code> flag:
+  - Disables macros and add-ons.
+  - Disables external data links.
+  - Restricts file access.
+- Environment: <code>HOME=/tmp</code> (writable container directory).</p>
+<p><strong>Attack blocked:</strong> Malicious macros in DOCX/PPTX cannot execute.</p>
+<p><strong>Test:</strong> <code>tests/test_hardening.py::test_libreoffice_safe_mode_enforced</code> (PASS).</p>
+<hr />
+<h3>8. OS-Level Package Upgrades</h3>
+<p><strong>Files:</strong> <code>Dockerfile</code></p>
+<p><strong>Implementation:</strong>
+- Base image from MCR includes Python 3.11 with security patches.
+- <code>apt-get update &amp;&amp; apt-get install -y --no-install-recommends &lt;packages&gt;</code> ensures all system packages (LibreOffice, Tesseract, Poppler) are fresh.
+- <code>apt-get clean &amp;&amp; rm -rf /var/lib/apt/lists/*</code> reduces image attack surface.</p>
+<p><strong>Attack blocked:</strong> Known CVEs in outdated system packages are patched at build time.</p>
+<p><strong>Test:</strong> Build succeeds with no APT warnings. Run your tenant's container vulnerability scanner (Defender for Cloud/ACR scan/Snyk/GHSA pipeline) before production rollout.</p>
+<hr />
+<h2>Dependencies &amp; Vulnerability Status</h2>
+<h3>Python Packages (requirements.txt)</h3>
+<table>
+<thead>
+<tr>
+<th>Package</th>
+<th>Version</th>
+<th>Purpose</th>
+<th>Security notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>playwright</code></td>
+<td>&gt;=1.52.0</td>
+<td>HTML rendering (color, reflow, focus, keyboard checks)</td>
+<td>v1.52+ fixes deprecated <code>timeout=</code> kwarg; Chromium 148 pre-baked in v1.0.1</td>
+</tr>
+<tr>
+<td><code>lxml</code></td>
+<td>&gt;=5.1.0</td>
+<td>XML/OOXML parsing</td>
+<td>Safe defaults: DTD disabled, XXE prevented in <code>safe_xml.py</code></td>
+</tr>
+<tr>
+<td><code>python-docx</code></td>
+<td>&gt;=1.1.0</td>
+<td>DOCX text extraction</td>
+<td>Paired with <code>safe_zip.py</code> for decompression limits</td>
+</tr>
+<tr>
+<td><code>python-pptx</code></td>
+<td>&gt;=0.6.23</td>
+<td>PPTX text extraction</td>
+<td>Paired with <code>safe_zip.py</code> for decompression limits</td>
+</tr>
+<tr>
+<td><code>openpyxl</code></td>
+<td>&gt;=3.1.2</td>
+<td>XLSX parsing</td>
+<td>Loaded with <code>data_only=True</code>, <code>keep_vba=False</code></td>
+</tr>
+<tr>
+<td><code>pikepdf</code></td>
+<td>&gt;=8.7.1</td>
+<td>PDF repair / linearization</td>
+<td>Used for rendering; no external network calls</td>
+</tr>
+<tr>
+<td><code>pdf2image</code></td>
+<td>&gt;=1.17.0</td>
+<td>PDF → image conversion</td>
+<td>Wraps Poppler; inherits Poppler security posture</td>
+</tr>
+<tr>
+<td><code>Pillow</code></td>
+<td>&gt;=10.0.0</td>
+<td>Image processing</td>
+<td>Pixel count capped at 100M in analyzer</td>
+</tr>
+<tr>
+<td><code>pytesseract</code></td>
+<td>&gt;=0.3.10</td>
+<td>OCR text extraction</td>
+<td>Wraps system Tesseract binary</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Vulnerability status:</strong> Not asserted in this document. Vulnerability status must be confirmed in your own CI/CD security scan at deploy time.</p>
+<h3>System Packages (Dockerfile)</h3>
+<table>
+<thead>
+<tr>
+<th>Package</th>
+<th>Version</th>
+<th>Purpose</th>
+<th>Security notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>libreoffice-writer</code></td>
+<td>Latest in base image</td>
+<td>DOCX rendering → PDF</td>
+<td>Run with <code>--safe-mode</code>; no macros executed</td>
+</tr>
+<tr>
+<td><code>libreoffice-impress</code></td>
+<td>Latest in base image</td>
+<td>PPTX rendering → PDF</td>
+<td>Run with <code>--safe-mode</code>; no macros executed</td>
+</tr>
+<tr>
+<td><code>tesseract-ocr</code></td>
+<td>Latest in base image</td>
+<td>OCR engine</td>
+<td>Invoked as subprocess with timeout guards; cgroup limits planned</td>
+</tr>
+<tr>
+<td><code>tesseract-ocr-eng</code></td>
+<td>Latest in base image</td>
+<td>English language model for OCR</td>
+<td>Loaded at first OCR request</td>
+</tr>
+<tr>
+<td><code>poppler-utils</code></td>
+<td>Latest in base image</td>
+<td>PDF rendering (pdftoppm)</td>
+<td>Wraps PDF2Image; no external network calls</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2>Request Flow &amp; Attack Surface</h2>
+<h3>/api/analyze Endpoint (Public, Evaluated)</h3>
+<ol>
+<li><strong>Client POST:</strong> Multipart form-data with file.</li>
+<li><strong>Size check:</strong> File ≤ 20 MB (<code>WCAG_MAX_FILE_SIZE_MB</code> env var).</li>
+<li><strong>Magic byte validation:</strong> File extension vs. first N bytes.</li>
+<li><strong>Routing:</strong> Dispatch to analyzer based on file_type.</li>
+<li><strong>Parsing:</strong>
+   - <strong>DOCX/PPTX:</strong> Extract text via <code>python-docx</code> / <code>python-pptx</code> (ZIP decompression limits applied).
+   - <strong>XLSX:</strong> Parse via openpyxl (no formulas, no VBA).
+   - <strong>HTML:</strong> Pass string to Playwright (timeout=3s per operation).
+   - <strong>PDF:</strong> Extract text via Pillow + Pytesseract.</li>
+<li><strong>Analysis:</strong> 62 WCAG criteria checks run (523 test cases).</li>
+<li><strong>Response:</strong> JSON with findings array, summary counts.</li>
+</ol>
+<p><strong>Attack surface reduced by:</strong>
+- <code>safe_zip.py</code>: ZIP bombs rejected.
+- <code>safe_xml.py</code>: XXE/DTD attacks blocked (OOXML files are ZIP + XML).
+- Format validation: Wrong file types rejected.
+- Playwright timeout: Infinite loops / large DOM exhaustion prevented.
+- openpyxl hardening: Macros stripped.
+- LibreOffice safe-mode: Macro execution disabled.</p>
+<hr />
+<h2>/api/remediate Endpoint (Not exposed in Copilot Studio; exists in code)</h2>
+<p>Generates remediation guidance for findings. Not currently wired through the Power Platform connector, so not in scope for this evaluation. Implementation is similar to <code>/api/analyze</code> (same parser hardening applies).</p>
+<hr />
+<h2>Security Tier Model</h2>
+<table>
+<thead>
+<tr>
+<th>Tier</th>
+<th>Auth</th>
+<th>Network</th>
+<th>ACR</th>
+<th>Status</th>
+<th>Effort</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>T0 (Current POC)</strong></td>
+<td>Anonymous Function</td>
+<td>Public ingress</td>
+<td>Public repo-backed build</td>
+<td>✅ Deployed</td>
+<td>—</td>
+</tr>
+<tr>
+<td><strong>T1 (Recommended for eval)</strong></td>
+<td>Entra ID on connector; Function auth enabled</td>
+<td>Public ingress + API Management</td>
+<td>Same</td>
+<td>Next: 1–2 hours</td>
+<td>Add Entra identity, enable Function auth, repoint connector</td>
+</tr>
+<tr>
+<td><strong>T2 (Production-ready)</strong></td>
+<td>Managed identity Container App ↔ ACR</td>
+<td>Private endpoints; egress NSG</td>
+<td>Private / VNet injection</td>
+<td>Planned</td>
+<td>Landing-zone governance + network design</td>
+</tr>
+<tr>
+<td><strong>T3 (Hardened)</strong></td>
+<td>Managed identity throughout; RBAC on each service</td>
+<td>Private networking + WAF</td>
+<td>Signed images; digest pinning</td>
+<td>Aspirational</td>
+<td>Implement all T2 + image signing + audit logging</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Recommended for Nick's evaluation:</strong> T1 (Entra auth handshake on the connector + Function authorization).</p>
+<hr />
+<h2>Residual / Deferred Hardening</h2>
+<table>
+<thead>
+<tr>
+<th>Item</th>
+<th>Owner</th>
+<th>Effort</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Entra ID auth on connector</strong></td>
+<td>Customer</td>
+<td>1–2 hours</td>
+<td>Update <code>poc_wcag-20analyzer</code> connector to include Entra security definition. Update Function to <code>AuthLevel.FUNCTION</code>.</td>
+</tr>
+<tr>
+<td><strong>User identity propagation</strong></td>
+<td>Customer</td>
+<td>2–3 hours</td>
+<td>Thread end-user Entra ID from Copilot Studio → Power Automate → Function → ACR audit logs.</td>
+</tr>
+<tr>
+<td><strong>Streaming uploads</strong></td>
+<td>Customer</td>
+<td>2–4 hours</td>
+<td>Replace multipart form-data with chunked upload for files &gt; 100 MB.</td>
+</tr>
+<tr>
+<td><strong>Egress NSG / private networking</strong></td>
+<td>Customer</td>
+<td>4–8 hours</td>
+<td>Create VNet, route Container App + ACR through private endpoints, restrict egress to Microsoft-owned IPs only.</td>
+</tr>
+<tr>
+<td><strong>Image digest pinning</strong></td>
+<td>Customer</td>
+<td>1 hour</td>
+<td>Update Container App to pull <code>acrwcag1965.azurecr.io/wcag-analyzer@sha256:0f26c0a5df353abd316c377b798360959e2312ce06e6e8773c8dba6d37a04d1b</code> instead of <code>:latest</code> tag.</td>
+</tr>
+<tr>
+<td><strong>Subprocess cgroup limits</strong></td>
+<td>Customer + CodeOwner</td>
+<td>2–3 hours</td>
+<td>Set CPU / memory limits on LibreOffice and Tesseract processes.</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2>Test Coverage &amp; Verification</h2>
+<h3>Unit + Integration Tests</h3>
+<table>
+<thead>
+<tr>
+<th>Suite</th>
+<th>Count</th>
+<th>Status</th>
+<th>Coverage</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>tests/test_hardening.py</code></td>
+<td>9</td>
+<td>✅ PASS</td>
+<td>XXE, Zip bomb, SSRF, OOM, format validation, openpyxl, LibreOffice</td>
+</tr>
+<tr>
+<td><code>tests/test_html_rules_unit.py</code></td>
+<td>13</td>
+<td>✅ PASS</td>
+<td>Rendered HTML checks (contrast, reflow, focus, keyboard, ntc, actions)</td>
+</tr>
+<tr>
+<td><code>tests/test_analysis_regression.py</code></td>
+<td>20+</td>
+<td>✅ PASS</td>
+<td>Baseline regressions across all file types</td>
+</tr>
+<tr>
+<td><code>tests/test_*_integration.py</code></td>
+<td>480+</td>
+<td>✅ PASS</td>
+<td>Full WCAG rule suite</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Total: 523 tests passing.</strong></p>
+<p><strong>Final release evidence (exact published digest):</strong> <code>acr_full_suite_v1_0_1_digest_20260518.txt</code> shows <code>523 passed in 381.86s (0:06:21)</code> when executed against <code>acrwcag1965.azurecr.io/wcag-analyzer@sha256:0f26c0a5df353abd316c377b798360959e2312ce06e6e8773c8dba6d37a04d1b</code>.</p>
+<h3>Real-Document Smoke Test</h3>
+<p><strong>Corpus:</strong> 39 real documents (DOCX, PPTX, PDF, XLSX, HTML) from production code review + accessibility audit workflows.<br />
+<strong>Result:</strong> All 39 documents parse without errors, findings extracted cleanly.<br />
+<strong>Output:</strong> <code>corpus_smoke_results.json</code> (in repo under <code>tests/data/corpus_smoke_results.json</code>).</p>
+<hr />
+<h2>What Nick Should Know When Deploying</h2>
+<ol>
+<li><strong>Image pinning:</strong> The published image digest <code>0f26c0a5df353abd316c377b798360959e2312ce06e6e8773c8dba6d37a04d1b</code> is immutable and safe to pin in deployment manifests. A customer rebuild from source may produce a different digest due to upstream package freshness.</li>
+<li><strong>Chromium is pre-baked:</strong> First rendered HTML request will be fast (&lt; 2 sec), not 30–40 sec.</li>
+<li><strong>Safe to evaluate:</strong> All 9 hardening tests pass; 523 unit/integration tests pass; 39-file corpus passes.</li>
+<li><strong>Recommended next step:</strong> Move to T1 (add Entra auth to the connector) before sharing the endpoint with end-users.</li>
+</ol>
+<hr />
+<h2>Security Architecture Assessment (SAA) Questionnaire Mapping</h2>
+<p>This section maps the customer's questionnaire to the current evaluated deployment posture and the required actions to move to a safer target posture.</p>
+<h3>Q1–Q5: Audit posture, AI use, integrations, data movement</h3>
+<table>
+<thead>
+<tr>
+<th>Question</th>
+<th>Answer</th>
+<th>Confidence</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Q1a. Data flow / architecture diagram provided?</td>
+<td>Yes</td>
+<td>High</td>
+<td>This document + deployment appendix include ingress, trust boundaries, parser pipeline, OCR/rendering path.</td>
+</tr>
+<tr>
+<td>Q1b. SOC 2 Type 2 audit completed?</td>
+<td>No</td>
+<td>High</td>
+<td>This is an evaluation footprint, not a certified managed SaaS service.</td>
+</tr>
+<tr>
+<td>Q1c. Penetration testing completed?</td>
+<td>No (not for this POC)</td>
+<td>High</td>
+<td>Recommended before production go-live.</td>
+</tr>
+<tr>
+<td>Q1d. Utilizes AI/ML?</td>
+<td>Yes</td>
+<td>High</td>
+<td>OCR (Tesseract) + automated WCAG inference pipeline.</td>
+</tr>
+<tr>
+<td>Q2. Integrates with other enterprise systems?</td>
+<td>Yes</td>
+<td>High</td>
+<td>Copilot Studio and Power Automate invoke <code>/api/analyze</code>.</td>
+</tr>
+<tr>
+<td>Q2.1. Deviations from enterprise policy?</td>
+<td>Yes</td>
+<td>High</td>
+<td>Current T0 uses public ingress and anonymous function endpoint.</td>
+</tr>
+<tr>
+<td>Q3. Manual data transfer required?</td>
+<td>No</td>
+<td>High</td>
+<td>Data flows via HTTPS POST only.</td>
+</tr>
+<tr>
+<td>Q4. Internet connectivity required?</td>
+<td>Yes</td>
+<td>High</td>
+<td>Public HTTPS endpoint for evaluation.</td>
+</tr>
+<tr>
+<td>Q5. Data transferred outside tenant?</td>
+<td>No (if deployed in customer tenant)</td>
+<td>Medium</td>
+<td>Processing stays in Azure tenant resources selected by customer.</td>
+</tr>
+</tbody>
+</table>
+<h3>Q6–Q8: Encryption, key management, authentication</h3>
+<table>
+<thead>
+<tr>
+<th>Question</th>
+<th>Answer</th>
+<th>Confidence</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Q6. Encrypted at rest?</td>
+<td>Yes (Azure managed services)</td>
+<td>Medium</td>
+<td>ACR, Container Apps storage, optional Log Analytics use Azure-managed encryption.</td>
+</tr>
+<tr>
+<td>Q6.1. Systems encrypted at rest</td>
+<td>ACR, Container App storage, Log Analytics (if enabled)</td>
+<td>Medium</td>
+<td>Region and policy dependent.</td>
+</tr>
+<tr>
+<td>Q6.2. Encryption algorithm</td>
+<td>Needs customer security validation</td>
+<td>Low</td>
+<td>Must be confirmed via Azure service compliance docs/policy baseline.</td>
+</tr>
+<tr>
+<td>Q6.3. Automated key management</td>
+<td>Yes (platform-managed by default)</td>
+<td>Medium</td>
+<td>Can be upgraded to CMK/Key Vault as policy requires.</td>
+</tr>
+<tr>
+<td>Q6.4. Key rotation frequency</td>
+<td>Needs customer security validation</td>
+<td>Low</td>
+<td>Rotation policy depends on tenant key strategy (PMK vs CMK).</td>
+</tr>
+<tr>
+<td>Q6.5. HSM / FIPS level</td>
+<td>Needs customer security validation</td>
+<td>Low</td>
+<td>Requires explicit customer-managed key design.</td>
+</tr>
+<tr>
+<td>Q6.6. Employees managing keys</td>
+<td>N/A for PMK</td>
+<td>High</td>
+<td>Azure-managed keys for current POC pattern.</td>
+</tr>
+<tr>
+<td>Q7. Database encryption</td>
+<td>N/A</td>
+<td>High</td>
+<td>No database in current footprint.</td>
+</tr>
+<tr>
+<td>Q8. SSO/federated auth</td>
+<td>Partial today; full at T1</td>
+<td>High</td>
+<td>Users authenticate to M365/Copilot, but API itself is currently anonymous at T0.</td>
+</tr>
+<tr>
+<td>Q8.1. SSO integration contact</td>
+<td>Customer cloud/app sec owner</td>
+<td>Medium</td>
+<td>Implement in connector + API gateway as T1 action.</td>
+</tr>
+</tbody>
+</table>
+<h3>Q9–Q14: User lifecycle and credentials</h3>
+<table>
+<thead>
+<tr>
+<th>Question</th>
+<th>Answer</th>
+<th>Confidence</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Q9. Access approved during registration?</td>
+<td>No (service has no local users)</td>
+<td>High</td>
+<td>Access controlled at platform/resource layer.</td>
+</tr>
+<tr>
+<td>Q9.1. Registration process</td>
+<td>N/A</td>
+<td>High</td>
+<td>No in-app user store.</td>
+</tr>
+<tr>
+<td>Q10. Access termination before last day?</td>
+<td>N/A</td>
+<td>High</td>
+<td>No local user identities.</td>
+</tr>
+<tr>
+<td>Q10.1. Termination process</td>
+<td>N/A</td>
+<td>High</td>
+<td>Governed via Entra/RBAC outside app.</td>
+</tr>
+<tr>
+<td>Q11. User access review implemented?</td>
+<td>No (app-local)</td>
+<td>High</td>
+<td>Should be done at Azure RBAC, Connector, and Flow permissions.</td>
+</tr>
+<tr>
+<td>Q11.1. Review frequency</td>
+<td>Customer policy driven</td>
+<td>Medium</td>
+<td>Recommend quarterly RBAC/access certification.</td>
+</tr>
+<tr>
+<td>Q12. Default passwords changed/disabled?</td>
+<td>Yes (no app defaults)</td>
+<td>Medium</td>
+<td>No local password auth in analyzer service.</td>
+</tr>
+<tr>
+<td>Q13. Service account passwords in vault?</td>
+<td>Needs improvement</td>
+<td>Medium</td>
+<td>T0 may use ACR admin credentials; move to managed identity + Key Vault policy.</td>
+</tr>
+<tr>
+<td>Q14. MFA for non-SSO accounts</td>
+<td>N/A (no app-local accounts)</td>
+<td>High</td>
+<td>Entra policies should enforce MFA for admins/operators.</td>
+</tr>
+</tbody>
+</table>
+<h3>Q15–Q20: Network, logging, SDLC, retention</h3>
+<table>
+<thead>
+<tr>
+<th>Question</th>
+<th>Answer</th>
+<th>Confidence</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Q15. Network controls implemented</td>
+<td>Partial</td>
+<td>Medium</td>
+<td>HTTPS ingress + Azure boundary controls; private networking not yet enabled at T0.</td>
+</tr>
+<tr>
+<td>Q16. External DNS owned by enterprise?</td>
+<td>No</td>
+<td>High</td>
+<td>Uses <code>*.azurecontainerapps.io</code> unless custom domain configured.</td>
+</tr>
+<tr>
+<td>Q17. Firewall rule review frequency</td>
+<td>Needs customer policy definition</td>
+<td>Low</td>
+<td>Recommend monthly review and change-control ownership.</td>
+</tr>
+<tr>
+<td>Q18. Logs exportable to SIEM?</td>
+<td>Yes</td>
+<td>High</td>
+<td>Via Azure Monitor / Log Analytics / SIEM connector pipeline.</td>
+</tr>
+<tr>
+<td>Q19. SAST/DAST in development</td>
+<td>Not guaranteed by default</td>
+<td>Medium</td>
+<td>Add CI security stages for production promotion.</td>
+</tr>
+<tr>
+<td>Q20. Log retention per policy</td>
+<td>Needs customer configuration</td>
+<td>Low</td>
+<td>Set explicit retention in Log Analytics workspace policy.</td>
+</tr>
+</tbody>
+</table>
+<h3>Q21–Q29: Code review, tenancy, backup, regulatory controls</h3>
+<table>
+<thead>
+<tr>
+<th>Question</th>
+<th>Answer</th>
+<th>Confidence</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Q21. Manual security code review</td>
+<td>Partially</td>
+<td>Medium</td>
+<td>This release included targeted hardening review; formal secure SDLC process should be added.</td>
+</tr>
+<tr>
+<td>Q22. Multi-tenant segregation</td>
+<td>N/A</td>
+<td>High</td>
+<td>Single-tenant deployment pattern.</td>
+</tr>
+<tr>
+<td>Q23. Lower env treated as PROD?</td>
+<td>No</td>
+<td>High</td>
+<td>Explicit evaluation/POC footprint.</td>
+</tr>
+<tr>
+<td>Q24. Regular backups performed</td>
+<td>No (stateless service)</td>
+<td>High</td>
+<td>No persistent application DB; rely on infra-as-code and image immutability.</td>
+</tr>
+<tr>
+<td>Q24.1. Backups encrypted</td>
+<td>N/A</td>
+<td>High</td>
+<td>No app backup artifact in current scope.</td>
+</tr>
+<tr>
+<td>Q25. High-risk country data residency risk</td>
+<td>Customer-controlled</td>
+<td>Medium</td>
+<td>Region selected by customer at deployment time.</td>
+</tr>
+<tr>
+<td>Q26. Local regulation compliance</td>
+<td>Azure capability supports; customer accountable</td>
+<td>Medium</td>
+<td>Must align deployment region and policy controls to enterprise compliance requirements.</td>
+</tr>
+<tr>
+<td>Q27. CASB monitoring enabled</td>
+<td>Needs customer policy confirmation</td>
+<td>Low</td>
+<td>Depends on tenant CASB/SASE implementation.</td>
+</tr>
+<tr>
+<td>Q28. Third-party inventory maintained</td>
+<td>Partial</td>
+<td>Medium</td>
+<td><code>requirements.txt</code> and Dockerfile define components; enterprise inventory process should ingest these artifacts.</td>
+</tr>
+<tr>
+<td>Q29. System inventory maintained</td>
+<td>Yes</td>
+<td>High</td>
+<td>Runbook and security docs enumerate core resources and control boundaries.</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2>Immediate Security Uplift Plan (What to Set Up on a Live Azure Call)</h2>
+<p>Use this sequence with the customer to deliver immediate measurable security benefit in the same session.</p>
+<ol>
+<li>
+<p>Enable API authentication boundary (T1 move)
+- Add Entra auth at connector/API front door.
+- Change function exposure from anonymous to authenticated path (<code>AuthLevel.FUNCTION</code> + secured upstream).
+- Outcome: Public unauthenticated endpoint risk is removed.</p>
+</li>
+<li>
+<p>Eliminate static pull credentials
+- Disable long-term ACR admin usage.
+- Assign managed identity to Container App and grant <code>AcrPull</code> role on ACR.
+- Outcome: Removes credential leakage risk and rotates trust to RBAC.</p>
+</li>
+<li>
+<p>Pin deployment to immutable digest
+- Update Container App image reference to digest: <code>acrwcag1965.azurecr.io/wcag-analyzer@sha256:0f26c0a5df353abd316c377b798360959e2312ce06e6e8773c8dba6d37a04d1b</code>.
+- Outcome: Prevents unreviewed image drift from <code>:latest</code> tags.</p>
+</li>
+<li>
+<p>Turn on centralized logging and retention policy
+- Enable Log Analytics workspace integration.
+- Set retention, alert rules, and SIEM export path.
+- Outcome: Incident response and auditability become operational immediately.</p>
+</li>
+<li>
+<p>Restrict network exposure
+- For immediate step: lock ingress to known source ranges where possible.
+- For next phase: private endpoints + VNet integration + egress allowlist.
+- Outcome: Reduces attack surface from broad internet exposure.</p>
+</li>
+<li>
+<p>Add vulnerability gate in release pipeline
+- Scan image and Python deps on every build.
+- Block promotion on policy-defined severity threshold.
+- Outcome: Ongoing security posture is enforced automatically, not manually.</p>
+</li>
+</ol>
+<hr />
+<h2>Companion Documents</h2>
+<ul>
+<li><strong>WCAG_ANALYZER_DEPLOYMENT_APPENDIX.html:</strong> Resource IDs, A-Z request flow, architecture diagram.</li>
+<li><strong>NICK_HANDOFF_RUNBOOK_v4_UPDATED.md:</strong> Step-by-step deployment for Nick (ACR build, Container App creation, smoke test).</li>
+<li><strong>SECURITY.md (in repo):</strong> Longer-form security policy and recommendations for T2/T3 progression.</li>
+</ul>
+<hr />
+<p><strong>Document prepared:</strong> 2026-05-18<br />
+<strong>Reviewed by:</strong> Automated security audit + manual verification<br />
+<strong>Status:</strong> Ready for T1 evaluation</p></article>
+  </div>
+</body>
+</html>

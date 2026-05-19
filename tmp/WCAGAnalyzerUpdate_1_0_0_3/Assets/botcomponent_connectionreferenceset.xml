@@ -1,0 +1,8 @@
+<botcomponent_connectionreferenceset>
+  <botcomponent_connectionreference botcomponentid.schemaname="crbee_WCAGReview.action.WCAGAnalyzer-Analyzedocument" connectionreferenceid.connectionreferencelogicalname="crbee_WCAGReview.shared_wcag-20analyzer-5ff6e2676e4b554f31-5ff58fe1f756aa2972.19a2984b7ff2484b933caf3592482633">
+    <iscustomizable>1</iscustomizable>
+  </botcomponent_connectionreference>
+  <botcomponent_connectionreference botcomponentid.schemaname="crbee_WCAGReview.topic.CaptureFile_BQ7" connectionreferenceid.connectionreferencelogicalname="crbee_WCAGReview.shared_sharepointonline.shared-sharepointonl-2011c90b-0f83-44fa-a3c4-33d736d78e94">
+    <iscustomizable>1</iscustomizable>
+  </botcomponent_connectionreference>
+</botcomponent_connectionreferenceset>

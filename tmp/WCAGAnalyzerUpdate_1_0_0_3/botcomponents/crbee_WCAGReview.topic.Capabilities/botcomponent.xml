@@ -1,0 +1,11 @@
+<botcomponent schemaname="crbee_WCAGReview.topic.Capabilities">
+  <componenttype>9</componenttype>
+  <description>Explains WCAG Review Assistant capabilities, disclaimer, limitations, and best practices.</description>
+  <iscustomizable>0</iscustomizable>
+  <name>Capabilities</name>
+  <parentbotid>
+    <schemaname>crbee_WCAGReview</schemaname>
+  </parentbotid>
+  <statecode>0</statecode>
+  <statuscode>1</statuscode>
+</botcomponent>

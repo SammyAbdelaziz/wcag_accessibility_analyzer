@@ -1,0 +1,12 @@
+<botcomponent schemaname="crbee_WCAGReview.file.wcag22-corpus.json_Pgw">
+  <componenttype>14</componenttype>
+  <description>Structured knowledge corpus of WCAG 2.2 success criteria with criterion IDs, titles, descriptions, document-specific guidance for Word and PowerPoint, and links to W3C and Microsoft documentation. Use to ground answers about specific criteria and to support analysis findings.</description>
+  <filedata mimetype="application/json">wcag22-corpus.json</filedata>
+  <iscustomizable>0</iscustomizable>
+  <name>wcag22-corpus.json</name>
+  <parentbotid>
+    <schemaname>crbee_WCAGReview</schemaname>
+  </parentbotid>
+  <statecode>0</statecode>
+  <statuscode>1</statuscode>
+</botcomponent>

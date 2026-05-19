@@ -2,3 +2,8 @@ __pycache__/
 *.pyc
 .venv/
 
+# Agent bridge: local dev tool only — never commit secrets or token cache
+tools/agent_bridge/.env
+tools/agent_bridge/.local_token_cache.json
+tools/agent_bridge/logs/
+

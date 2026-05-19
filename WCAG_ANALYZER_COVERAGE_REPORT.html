@@ -1,0 +1,1046 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>WCAG Analyzer · Coverage Report</title>
+  <script>
+    (() => {
+      const param = new URLSearchParams(window.location.search).get("clawpilotTheme");
+      const theme = param || (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+      document.documentElement.setAttribute("data-theme", theme);
+    })();
+  </script>
+  <style>
+    :root {
+      color-scheme: light;
+      --cp-bg: #f7f4ef;
+      --cp-bg-elevated: #fcfbf8;
+      --cp-surface: #ffffff;
+      --cp-surface-soft: #f5f5f5;
+      --cp-border: #dedede;
+      --cp-border-strong: #919191;
+      --cp-text: #242424;
+      --cp-text-muted: #5c5c5c;
+      --cp-text-soft: #6f6f6f;
+      --cp-accent: #b11f4b;
+      --cp-accent-hover: #9a1a41;
+      --cp-accent-soft: rgba(177, 31, 75, 0.08);
+      --cp-accent-fg: #ffffff;
+      --cp-success: #16a34a;
+      --cp-danger: #dc2626;
+      --cp-warning: #f59e0b;
+      --cp-link: #0078d4;
+    }
+    html[data-theme="dark"] {
+      color-scheme: dark;
+      --cp-bg: #3d3b3a;
+      --cp-bg-elevated: #343231;
+      --cp-surface: #292929;
+      --cp-surface-soft: #2e2e2e;
+      --cp-border: #474747;
+      --cp-border-strong: #5f5f5f;
+      --cp-text: #dedede;
+      --cp-text-muted: #919191;
+      --cp-text-soft: #b0b0b0;
+      --cp-accent: #fd8ea1;
+      --cp-accent-hover: #fb7b91;
+      --cp-accent-soft: rgba(253, 142, 161, 0.14);
+      --cp-accent-fg: #1a1a1a;
+      --cp-success: #4ade80;
+      --cp-danger: #f87171;
+      --cp-warning: #fbbf24;
+      --cp-link: #4da6ff;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Segoe UI", Aptos, Calibri, -apple-system, BlinkMacSystemFont, sans-serif;
+      background: var(--cp-bg);
+      color: var(--cp-text);
+      line-height: 1.6;
+    }
+    .page {
+      width: min(1100px, calc(100vw - 2rem));
+      margin: 0 auto;
+      padding: 1.25rem 0 3rem;
+    }
+    .theme-toggle {
+      position: fixed;
+      top: 0.75rem;
+      right: 0.75rem;
+      background: var(--cp-surface);
+      border: 1px solid var(--cp-border);
+      color: var(--cp-text-muted);
+      border-radius: 6px;
+      padding: 0.3rem 0.65rem;
+      font-size: 0.8rem;
+      cursor: pointer;
+      z-index: 100;
+    }
+    .hero {
+      background: var(--cp-bg-elevated);
+      border: 1px solid var(--cp-border);
+      border-radius: 16px;
+      padding: 2rem 2.25rem 1.75rem;
+      margin-bottom: 1.5rem;
+      box-shadow: 0 0 2px rgba(0,0,0,0.12), 0 1px 2px rgba(0,0,0,0.14);
+    }
+    .hero .eyebrow {
+      font-size: 0.78rem;
+      text-transform: uppercase;
+      letter-spacing: 0.12em;
+      color: var(--cp-accent);
+      font-weight: 700;
+      margin-bottom: 0.4rem;
+    }
+    .hero h1 {
+      margin: 0 0 0.5rem;
+      font-size: 1.65rem;
+      letter-spacing: -0.02em;
+    }
+    .hero p { margin: 0; color: var(--cp-text-muted); max-width: 820px; }
+    /* --- KPI strip --- */
+    .kpi-strip {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 0.85rem;
+      margin-bottom: 1.5rem;
+    }
+    .kpi {
+      background: var(--cp-bg-elevated);
+      border: 1px solid var(--cp-border);
+      border-radius: 14px;
+      padding: 1rem 1.15rem;
+      box-shadow: 0 0 2px rgba(0,0,0,0.12), 0 1px 2px rgba(0,0,0,0.14);
+    }
+    .kpi .label {
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--cp-text-soft);
+      font-weight: 700;
+    }
+    .kpi .value {
+      font-size: 1.85rem;
+      font-weight: 700;
+      margin: 0.2rem 0 0.1rem;
+      color: var(--cp-text);
+      letter-spacing: -0.02em;
+    }
+    .kpi .sub {
+      font-size: 0.82rem;
+      color: var(--cp-text-muted);
+    }
+    .kpi.success { border-left: 4px solid var(--cp-success); }
+    .kpi.accent { border-left: 4px solid var(--cp-accent); }
+    .kpi.warning { border-left: 4px solid var(--cp-warning); }
+
+    /* --- Sections --- */
+    section {
+      background: var(--cp-bg-elevated);
+      border: 1px solid var(--cp-border);
+      border-radius: 16px;
+      padding: 1.5rem 1.75rem;
+      margin-bottom: 1.5rem;
+      box-shadow: 0 0 2px rgba(0,0,0,0.12), 0 1px 2px rgba(0,0,0,0.14);
+    }
+    section h2 {
+      margin: 0 0 0.4rem;
+      font-size: 1.25rem;
+      letter-spacing: -0.01em;
+    }
+    section .lead {
+      color: var(--cp-text-muted);
+      margin: 0 0 1.25rem;
+      max-width: 900px;
+    }
+
+    /* --- Verification box --- */
+    .verification {
+      background: var(--cp-surface);
+      border: 1px solid var(--cp-border);
+      border-left: 4px solid var(--cp-success);
+      border-radius: 10px;
+      padding: 1rem 1.25rem;
+      margin-bottom: 1.5rem;
+    }
+    .verification strong { color: var(--cp-success); }
+    .verification ul { margin: 0.5rem 0 0 1.1rem; padding: 0; }
+    .verification li { margin: 0.2rem 0; }
+
+    /* --- Coverage bars --- */
+    .bars { display: grid; gap: 0.85rem; }
+    .bar-row {
+      display: grid;
+      grid-template-columns: 110px 1fr 110px;
+      align-items: center;
+      gap: 0.85rem;
+    }
+    .bar-label { font-weight: 600; font-size: 0.95rem; }
+    .bar-track {
+      height: 16px;
+      background: var(--cp-surface-soft);
+      border: 1px solid var(--cp-border);
+      border-radius: 999px;
+      overflow: hidden;
+      position: relative;
+    }
+    .bar-fill {
+      height: 100%;
+      border-radius: 999px;
+      transition: width 0.4s ease;
+    }
+    .bar-fill.high { background: var(--cp-success); }
+    .bar-fill.mid { background: var(--cp-warning); }
+    .bar-fill.low { background: var(--cp-text-soft); }
+    .bar-meta { font-size: 0.88rem; color: var(--cp-text-muted); text-align: right; font-variant-numeric: tabular-nums; }
+
+    /* --- Tables --- */
+    table {
+      width: 100%;
+      border-collapse: separate;
+      border-spacing: 0;
+      font-size: 0.9rem;
+    }
+    th, td {
+      padding: 0.6rem 0.75rem;
+      text-align: left;
+      border-bottom: 1px solid var(--cp-border);
+    }
+    th {
+      color: var(--cp-text-soft);
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      font-size: 0.72rem;
+      background: var(--cp-surface-soft);
+      position: sticky;
+      top: 0;
+    }
+    tr:last-child td { border-bottom: none; }
+    td.num { font-variant-numeric: tabular-nums; text-align: right; }
+    td .check { color: var(--cp-success); font-weight: 700; }
+    td .x { color: var(--cp-danger); font-weight: 700; }
+
+    .table-wrap {
+      overflow: auto;
+      max-height: 440px;
+      border: 1px solid var(--cp-border);
+      border-radius: 10px;
+      background: var(--cp-surface);
+    }
+
+    /* --- Tier cards (gaps) --- */
+    .tier-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+      gap: 1rem;
+    }
+    .tier-card {
+      background: var(--cp-surface);
+      border: 1px solid var(--cp-border);
+      border-radius: 14px;
+      padding: 1.1rem 1.25rem;
+      box-shadow: 0 0 2px rgba(0,0,0,0.12), 0 1px 2px rgba(0,0,0,0.14);
+    }
+    .tier-card.danger { border-top: 4px solid var(--cp-danger); }
+    .tier-card.warning { border-top: 4px solid var(--cp-warning); }
+    .tier-card.info { border-top: 4px solid var(--cp-link); }
+    .tier-card.muted { border-top: 4px solid var(--cp-text-soft); }
+    .tier-card h3 {
+      margin: 0 0 0.15rem;
+      font-size: 1.05rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+    }
+    .tier-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.3rem;
+      padding: 0.2rem 0.55rem;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      border: 1px solid var(--cp-border);
+      background: var(--cp-surface-soft);
+      color: var(--cp-text);
+      white-space: nowrap;
+    }
+    .tier-pill.danger { color: var(--cp-danger); }
+    .tier-pill.warning { color: var(--cp-warning); }
+    .tier-pill.info { color: var(--cp-link); }
+    .tier-pill.muted { color: var(--cp-text-soft); }
+    .tier-card .scope {
+      font-size: 0.78rem;
+      color: var(--cp-text-soft);
+      margin: 0 0 0.7rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      font-weight: 700;
+    }
+    .tier-card ul { margin: 0; padding-left: 1.1rem; }
+    .tier-card li { margin: 0.35rem 0; font-size: 0.92rem; }
+    .tier-card li .crit {
+      font-family: Consolas, "Courier New", Courier, monospace;
+      font-weight: 700;
+      color: var(--cp-accent);
+    }
+    .tier-card li .why {
+      color: var(--cp-text-muted);
+      font-size: 0.86rem;
+      display: block;
+      margin-top: 0.15rem;
+    }
+
+    /* --- Format-risk callouts --- */
+    .format-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 0.85rem;
+      margin-top: 0.5rem;
+    }
+    .format-card {
+      background: var(--cp-surface);
+      border: 1px solid var(--cp-border);
+      border-radius: 12px;
+      padding: 0.95rem 1.05rem;
+    }
+    .format-card h4 {
+      margin: 0 0 0.2rem;
+      font-size: 0.98rem;
+      display: flex;
+      align-items: center;
+      gap: 0.45rem;
+    }
+    .format-card .count {
+      font-size: 0.78rem;
+      color: var(--cp-text-soft);
+      font-weight: 600;
+    }
+    .format-card .miss-row {
+      margin-top: 0.55rem;
+      display: flex;
+      align-items: center;
+      gap: 0.45rem;
+      font-size: 0.82rem;
+    }
+    .miss-pill {
+      padding: 0.12rem 0.55rem;
+      border-radius: 999px;
+      font-weight: 700;
+      font-size: 0.72rem;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      border: 1px solid var(--cp-border);
+    }
+    .miss-pill.low { color: var(--cp-success); }
+    .miss-pill.med { color: var(--cp-warning); }
+    .miss-pill.high { color: var(--cp-danger); }
+    .format-card p {
+      margin: 0.5rem 0 0;
+      color: var(--cp-text-muted);
+      font-size: 0.86rem;
+    }
+
+    footer {
+      margin-top: 2rem;
+      padding-top: 1rem;
+      border-top: 1px solid var(--cp-border);
+      color: var(--cp-text-soft);
+      font-size: 0.82rem;
+    }
+
+    /* legend */
+    .legend {
+      display: flex;
+      gap: 1.25rem;
+      flex-wrap: wrap;
+      margin: 0.5rem 0 1.1rem;
+      font-size: 0.8rem;
+      color: var(--cp-text-muted);
+    }
+    .legend .swatch {
+      display: inline-block;
+      width: 10px;
+      height: 10px;
+      border-radius: 999px;
+      margin-right: 0.35rem;
+      vertical-align: middle;
+    }
+
+    @media print {
+      @page {
+        size: Letter portrait;
+        margin: 0.5in;
+      }
+
+      html, body {
+        background: #ffffff !important;
+        color: #111 !important;
+      }
+
+      .page {
+        max-width: 100% !important;
+        padding: 0 !important;
+      }
+
+      .theme-toggle {
+        display: none !important;
+      }
+
+      .kpi,
+      section,
+      .tier-card,
+      .format-card,
+      .verification,
+      header.hero {
+        box-shadow: none !important;
+        page-break-inside: avoid;
+        break-inside: avoid;
+      }
+
+      h1, h2, h3, h4 {
+        page-break-after: avoid;
+      }
+
+      .table-wrap {
+        max-height: none !important;
+        overflow: visible !important;
+      }
+
+      th {
+        position: static !important;
+      }
+
+      a {
+        color: #0078d4 !important;
+        text-decoration: underline;
+      }
+    }
+  </style>
+</head>
+<body>
+  <button class="theme-toggle" type="button" id="themeToggle" aria-label="Toggle theme">Toggle theme</button>
+
+  <main class="page">
+    <header class="hero">
+      <div class="eyebrow">WCAG Analyzer · Coverage Report</div>
+      <h1>What we cover, what we don't, and how confident we are</h1>
+      <p>
+        Snapshot generated <strong>2026-05-18</strong>, after the current release validation pass.
+        Every number on this page is extracted directly from the analyzer source code or from a real test
+        run — not from documentation. Verification methods are listed in the green panel below.
+      </p>
+    </header>
+
+    <!-- KPI strip -->
+    <div class="kpi-strip">
+      <div class="kpi success">
+        <div class="label">Implemented criteria</div>
+        <div class="value">62</div>
+        <div class="sub">unique WCAG 2.2 criteria · 62 implemented as of May 2026 release</div>
+      </div>
+      <div class="kpi success">
+        <div class="label">A + AA coverage</div>
+        <div class="value">94.5%</div>
+        <div class="sub">52 / 55 active A+AA criteria</div>
+      </div>
+      <div class="kpi success">
+        <div class="label">Practical A + AA</div>
+        <div class="value">96.0%</div>
+        <div class="sub">48 / 50 (excludes time-based media 1.2.x)</div>
+      </div>
+      <div class="kpi success">
+        <div class="label">Level A coverage</div>
+        <div class="value">100%</div>
+        <div class="sub">31 / 31 — fully closed (2.5.1 shipped 2026-05-18)</div>
+      </div>
+      <div class="kpi success">
+        <div class="label">Level AA coverage</div>
+        <div class="value">87.5%</div>
+        <div class="sub">21 / 24 — 3 deferred (see gaps)</div>
+      </div>
+      <div class="kpi accent">
+        <div class="label">Full WCAG 2.2</div>
+        <div class="value">72.1%</div>
+        <div class="sub">62 / 86 active criteria (incl. 10 AAA)</div>
+      </div>
+    </div>
+
+    <!-- Verification -->
+    <section>
+      <h2>How we verified this</h2>
+      <p class="lead">
+        Three independent checks ran today against the production code in <code>wwwroot/</code>. Every number above
+        comes from at least one of them.
+      </p>
+      <div class="verification">
+        <strong>✅ Verified three ways</strong>
+        <ul>
+          <li>
+            <strong>Static code extraction</strong> — a script walked every <code>criterion_id="X.Y.Z"</code> literal
+            in the six analyzer modules (<code>docx_analyzer.py</code>, <code>pptx_analyzer.py</code>,
+            <code>xlsx_analyzer.py</code>, <code>pdf_analyzer.py</code>, <code>html_analyzer.py</code>,
+            <code>ocr_analyzer.py</code>) and counted unique criteria per level. Result: <strong>62 unique</strong> (post-2026-05-18 Phase L+N+N+ closure of 14 net-new criteria).
+          </li>
+          <li>
+            <strong>Real-corpus smoke test</strong> — 39 deduped real documents (HTML fixtures + XLSX fixtures +
+            in-repo samples + 30 real Copilot upload-history files) were analyzed end-to-end through the same
+            dispatch path <code>function_app.py</code> uses in production. <strong>39 / 39 passed</strong>,
+            22 criteria fired on this particular corpus. Results saved to <code>corpus_smoke_results.json</code>.
+          </li>
+          <li>
+            <strong>Test suites</strong> — hardening suite <code>tests/test_hardening.py</code>: <strong>9 / 9 pass</strong>.
+            Functional suite <code>tests/</code>: <strong>505 / 505 pass</strong> (includes hardening, Phase L,
+            Phase N, and Phase N+ regression coverage).
+          </li>
+        </ul>
+      </div>
+
+      <div class="verification" style="border-left-color: var(--cp-link);">
+        <strong style="color: var(--cp-link);">ℹ Two-tier confidence on every finding (separate from coverage)</strong>
+        <p style="margin: 0.5rem 0 0; color: var(--cp-text-muted);">
+          The numbers on this page count <em>which criteria</em> the analyzer can evaluate. A separate
+          confidence-tier framework runs on every individual finding the analyzer emits:
+        </p>
+        <ul>
+          <li><strong>Confirmed</strong> — direct XML / DOM / object-model evidence. Safe to auto-fix.</li>
+          <li><strong>Possible</strong> — heuristic or OCR-derived signal. Route to human review first.</li>
+        </ul>
+        <p style="margin: 0.4rem 0 0; color: var(--cp-text-muted); font-size: 0.88rem;">
+          This means downstream consumers (Copilot Studio, ticket queues, CI gates) can apply policy by
+          confidence tier instead of treating every finding as pass / fail.
+        </p>
+      </div>
+    </section>
+
+    <!-- Coverage by level (bars) -->
+    <section>
+      <h2>Coverage by WCAG conformance level</h2>
+      <p class="lead">
+        Level A is the must-have baseline. Level AA is what most regulations and procurement specs target. AAA is the
+        stricter top layer — intentionally not an automation target.
+      </p>
+      <div class="legend">
+        <span><span class="swatch" style="background: var(--cp-success);"></span>≥ 80% (high)</span>
+        <span><span class="swatch" style="background: var(--cp-warning);"></span>50 – 80% (medium)</span>
+        <span><span class="swatch" style="background: var(--cp-text-soft);"></span>&lt; 50% (low / intentional)</span>
+      </div>
+      <div class="bars">
+        <div class="bar-row">
+          <div class="bar-label">Level A</div>
+          <div class="bar-track"><div class="bar-fill high" style="width: 100%"></div></div>
+          <div class="bar-meta">31 / 31 · 100%</div>
+        </div>
+        <div class="bar-row">
+          <div class="bar-label">Level AA</div>
+          <div class="bar-track"><div class="bar-fill high" style="width: 87.5%"></div></div>
+          <div class="bar-meta">21 / 24 · 87.5%</div>
+        </div>
+        <div class="bar-row">
+          <div class="bar-label">A + AA</div>
+          <div class="bar-track"><div class="bar-fill high" style="width: 94.5%"></div></div>
+          <div class="bar-meta">52 / 55 · 94.5%</div>
+        </div>
+        <div class="bar-row">
+          <div class="bar-label">Practical A + AA</div>
+          <div class="bar-track"><div class="bar-fill high" style="width: 96.0%"></div></div>
+          <div class="bar-meta">48 / 50 · 96.0%</div>
+        </div>
+        <div class="bar-row">
+          <div class="bar-label">Level AAA</div>
+          <div class="bar-track"><div class="bar-fill mid" style="width: 32.3%"></div></div>
+          <div class="bar-meta">10 / 31 · 32.3% (1.4.6, 1.4.9, 2.1.3, 2.4.9, 2.4.10, 2.4.12, 2.4.13, 2.5.5, 3.3.5, 3.3.6)</div>
+        </div>
+        <div class="bar-row">
+          <div class="bar-label">Full WCAG 2.2</div>
+          <div class="bar-track"><div class="bar-fill mid" style="width: 72.1%"></div></div>
+          <div class="bar-meta">62 / 86 · 72.1%</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Per analyzer -->
+    <section>
+      <h2>Coverage by analyzer module</h2>
+      <p class="lead">
+        HTML carries the most rules because rendered checks (focus, reflow, keyboard, target size, gesture
+        alternatives) only apply to web content. DOCX, PPTX, XLSX, PDF each focus on the criteria their
+        format actually supports.
+      </p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Analyzer</th>
+              <th class="num">Criteria</th>
+              <th>Implemented criteria (sorted)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>HTML</strong></td>
+              <td class="num">62</td>
+              <td><code>1.1.1, 1.2.1, 1.2.2, 1.2.3, 1.2.5, 1.3.1, 1.3.2, 1.3.3, 1.3.4, 1.3.5, 1.4.1, 1.4.2, 1.4.3, 1.4.4, 1.4.5, 1.4.6, 1.4.9, 1.4.10, 1.4.11, 1.4.12, 1.4.13, 2.1.1, 2.1.2, 2.1.3, 2.1.4, 2.2.1, 2.2.2, 2.3.1, 2.4.1, 2.4.2, 2.4.3, 2.4.4, 2.4.5, 2.4.6, 2.4.7, 2.4.9, 2.4.10, 2.4.11, 2.4.12, 2.4.13, 2.5.1, 2.5.2, 2.5.3, 2.5.4, 2.5.5, 2.5.7, 2.5.8, 3.1.1, 3.1.2, 3.2.1, 3.2.2, 3.2.6, 3.3.1, 3.3.2, 3.3.3, 3.3.4, 3.3.5, 3.3.6, 3.3.7, 3.3.8, 4.1.2, 4.1.3</code></td>
+            </tr>
+            <tr>
+              <td><strong>DOCX</strong></td>
+              <td class="num">18</td>
+              <td><code>1.1.1, 1.3.1, 1.3.2, 1.3.3, 1.4.1, 1.4.3, 1.4.4, 1.4.5, 1.4.10, 1.4.11, 1.4.12, 2.4.2, 2.4.4, 2.4.5, 2.4.6, 3.1.1, 3.1.2, 4.1.2</code></td>
+            </tr>
+            <tr>
+              <td><strong>PPTX</strong></td>
+              <td class="num">16</td>
+              <td><code>1.1.1, 1.3.1, 1.3.2, 1.3.3, 1.4.1, 1.4.3, 1.4.4, 1.4.5, 1.4.11, 2.2.1, 2.4.2, 2.4.4, 2.4.6, 3.1.1, 3.1.2, 4.1.2</code></td>
+            </tr>
+            <tr>
+              <td><strong>XLSX</strong></td>
+              <td class="num">16</td>
+              <td><code>1.1.1, 1.3.1, 1.3.2, 1.3.3, 1.4.1, 1.4.3, 1.4.4, 1.4.10, 1.4.11, 2.4.2, 2.4.4, 2.4.5, 2.4.6, 3.1.1, 3.1.2, 4.1.2</code></td>
+            </tr>
+            <tr>
+              <td><strong>PDF</strong></td>
+              <td class="num">14</td>
+              <td><code>1.1.1, 1.3.1, 1.3.2, 1.3.5, 1.4.3, 2.4.2, 2.4.3, 2.4.4, 2.4.5, 2.4.6, 3.1.1, 3.1.2, 3.3.2, 4.1.2</code></td>
+            </tr>
+            <tr>
+              <td><strong>OCR</strong> <span style="font-size:0.78rem; color: var(--cp-text-soft);">(cross-format augment)</span></td>
+              <td class="num">3</td>
+              <td><code>1.3.1, 1.4.3, 1.4.5</code></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Gaps tiered by likelihood -->
+    <section>
+      <h2>What we don't cover — tiered by real-world probability</h2>
+      <p class="lead">
+        For each missing criterion we asked one question: <em>how likely is it that a real document a customer
+        uploads will actually hit this gap?</em> That is what the tier reflects — not academic severity. A gap that's
+        unlikely to ever fire on a Word doc, a deck, or a spreadsheet is in the lower tier even if its WCAG level is
+        high.
+      </p>
+
+      <div class="tier-grid">
+        <!-- TIER 1 -->
+        <article class="tier-card" style="border-top: 4px solid var(--cp-success);">
+          <h3>Tier 1 — No remaining gaps
+            <span class="tier-pill" style="color: var(--cp-success);">Cleared</span>
+          </h3>
+          <div class="scope">A + AA criteria, common workflows</div>
+          <p class="why"><strong>3.3.3 Error Suggestion</strong> and <strong>3.3.4 Error Prevention</strong> are both implemented in the current release. No outstanding gaps at this probability tier.</p>
+        </article>
+
+        <!-- TIER 2 -->
+        <article class="tier-card info">
+          <h3>Tier 2 — Hits only specific document patterns
+            <span class="tier-pill info">Low-medium probability</span>
+          </h3>
+          <div class="scope">A + AA criteria, narrow contexts</div>
+          <ul>
+            <li>
+              <span class="crit">3.2.3 Consistent Navigation</span> &nbsp;·&nbsp;
+              <span class="crit">3.2.4 Consistent Identification</span> (AA)
+              <span class="why">Only meaningful when you analyze a <em>set</em> of related pages and compare them. The analyzer is a single-document API today; multi-page consistency requires the caller to batch related URLs / files into one logical "site" and pass them as a group.</span>
+            </li>
+          </ul>
+        </article>
+
+        <!-- TIER 3 -->
+        <article class="tier-card muted">
+          <h3>Tier 3 — Hits only media-rich documents
+            <span class="tier-pill muted">Low probability for docs</span>
+          </h3>
+          <div class="scope">A + AA criteria, media-only</div>
+          <ul>
+            <li>
+              <span class="crit">1.2.4 Captions (Live)</span> (AA)
+              <span class="why">Live audio captioning. Cannot be statically evaluated — requires monitoring the live stream.</span>
+            </li>
+          </ul>
+          <p class="why" style="margin-top: 0.6rem;">
+            This is the 1 of 5 time-based-media criteria we still exclude from "practical A+AA". As of 2026-05-08
+            we ship a 1.2.5 source-only check (description-track presence) — it appears in the POSSIBLE tier on
+            video uploads and is no longer counted as a gap.
+          </p>
+        </article>
+
+        <!-- TIER 4 -->
+        <article class="tier-card muted">
+          <h3>Tier 4 — Intentional non-targets
+            <span class="tier-pill muted">Out of scope by design</span>
+          </h3>
+          <div class="scope">All 31 AAA criteria + a few specialty A/AA</div>
+          <ul>
+            <li>
+              <span class="crit">Remaining 21 of 31 AAA criteria</span>
+              <span class="why">10 of 31 AAA criteria are implemented (see coverage table). The remaining 21 require human judgement (reading level, sign language, unusual words, live media, enhanced auth flow) or are architecturally out of scope for a static-analysis API.</span>
+            </li>
+            <li>
+              <span class="crit">1.2.1 / 1.2.2 / 1.2.3 (audio-only & video-only & video-with-audio)</span>
+              <span class="why">We <em>do</em> have entry points for these in HTML, but they trigger only if &lt;audio&gt; / &lt;video&gt; is present. On a typical document upload, probability ≈ 0.</span>
+            </li>
+          </ul>
+        </article>
+      </div>
+    </section>
+
+    <!-- Within-covered miss risk -->
+    <section>
+      <h2>Within what we <em>do</em> cover — per-format miss risk</h2>
+      <p class="lead">
+        Even on criteria we've implemented, certain document patterns can slip through. This is the
+        format-by-format honesty layer: where the analyzer is rock-solid, where it's good, and where a human reviewer
+        should still pass over the output.
+      </p>
+      <div class="format-grid">
+        <div class="format-card">
+          <h4>DOCX</h4>
+          <div class="count">18 criteria implemented</div>
+          <div class="miss-row"><span class="miss-pill low">Low miss</span> structural / metadata checks</div>
+          <div class="miss-row"><span class="miss-pill med">Medium miss</span> semantic-quality &amp; visual-context edges</div>
+          <p>Structure, alt text, language, links, table headers, contrast — all deterministic. Heuristic calls (e.g. "is this row really a header?") can disagree with intent.</p>
+        </div>
+        <div class="format-card">
+          <h4>PPTX</h4>
+          <div class="count">16 criteria implemented</div>
+          <div class="miss-row"><span class="miss-pill low">Low miss</span> slide structure &amp; alt text</div>
+          <div class="miss-row"><span class="miss-pill med">Medium miss</span> reading-order &amp; complex layouts</div>
+          <p>Slide titles, image alt, chart titles, language, hyperlinks all caught. Reading-order detection on heavily-grouped or rotated shapes is heuristic.</p>
+        </div>
+        <div class="format-card">
+          <h4>XLSX</h4>
+          <div class="count">16 criteria implemented</div>
+          <div class="miss-row"><span class="miss-pill low">Low miss</span> tables, images, language, links</div>
+          <div class="miss-row"><span class="miss-pill med">Medium miss</span> advanced free-form layouts</div>
+          <p>Charts, form controls, merged cells, contrast, named ranges all covered. Pure dashboard-style layouts (no headers, scattered groupings) can produce ambiguous calls.</p>
+        </div>
+        <div class="format-card">
+          <h4>PDF</h4>
+          <div class="count">14 criteria implemented</div>
+          <div class="miss-row"><span class="miss-pill low">Low miss</span> tagged-PDF metadata</div>
+          <div class="miss-row"><span class="miss-pill med">Medium miss</span> scanned / image-only PDFs</div>
+          <p>Tag tree, document title, language, structure, AcroForm fields all read directly. Scanned PDFs fall back to OCR — which adds latency and is bounded to the first N pages.</p>
+        </div>
+        <div class="format-card">
+          <h4>HTML</h4>
+          <div class="count">62 criteria implemented</div>
+          <div class="miss-row"><span class="miss-pill low">Low miss</span> static markup &amp; rendered visuals</div>
+          <div class="miss-row"><span class="miss-pill med">Medium miss</span> deep dynamic interaction journeys</div>
+          <p>Largest surface. Static structure, ARIA, contrast (AA + AAA), reflow, focus (with enhanced 2.4.12 + appearance 2.4.13), keyboard, gestures, target size (AA + AAA), name &amp; description, form help &amp; full error-prevention all run through Playwright with the new SSRF guard. Multi-step user journeys (login → form → submit) require a scripted harness we don't expose yet.</p>
+        </div>
+        <div class="format-card">
+          <h4>OCR augment</h4>
+          <div class="count">3 criteria implemented</div>
+          <div class="miss-row"><span class="miss-pill low">Low miss</span> when triggered</div>
+          <div class="miss-row"><span class="miss-pill high">High miss when skipped</span> (large docs hit the page cap)</div>
+          <p>OCR is bounded by <code>OCR_MAX_PAGES_AUTO=3</code> / <code>OCR_MAX_PAGES_DEEP=20</code> to keep latency sane. A 50-page scanned PDF is sampled, not exhaustive.</p>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <h2>Implemented in this release — AAA quick wins</h2>
+      <p class="lead">
+        These are already implemented and validated in the current release. They are listed here in the
+        implemented coverage area (not in the unresolved gaps section) to avoid confusion.
+      </p>
+      <article class="tier-card info" style="border-top: 4px solid var(--cp-success);">
+        <h3>10 AAA criteria implemented
+          <span class="tier-pill" style="background: var(--cp-success); color: white;">All shipped</span>
+        </h3>
+        <div class="scope">AAA criteria automatable with the existing stack · 10 / 31 AAA total</div>
+        <table style="margin: 0.4rem 0; font-size: 0.85rem;">
+          <thead><tr><th>Criterion</th><th>Level</th><th>How it works</th></tr></thead>
+          <tbody>
+            <tr><td><code>1.4.6</code> Contrast (Enhanced)</td><td>CONFIRMED</td><td>7:1 ratio on rendered text nodes</td></tr>
+            <tr><td><code>1.4.9</code> Images of Text (No Exception)</td><td>POSSIBLE</td><td>OCR pass without logotype carve-out</td></tr>
+            <tr><td><code>2.1.3</code> Keyboard (No Exception)</td><td>CONFIRMED</td><td>Keyboard-trap check, no "essential" exclusion</td></tr>
+            <tr><td><code>2.4.9</code> Link Purpose (Link Only)</td><td>CONFIRMED</td><td>Generic link text detected in isolation</td></tr>
+            <tr><td><code>2.4.10</code> Section Headings</td><td>POSSIBLE</td><td>Long pages (&ge; 300 words) with fewer than 2 headings</td></tr>
+            <tr><td><code>2.4.12</code> Focus Not Obscured Enhanced</td><td>CONFIRMED</td><td>Partial-intersection check on sticky/fixed elements</td></tr>
+            <tr><td><code>2.4.13</code> Focus Appearance</td><td>CONFIRMED</td><td>Stricter focus visibility thresholds via Playwright</td></tr>
+            <tr><td><code>2.5.5</code> Target Size (Enhanced)</td><td>DOM_DIRECT</td><td>44px threshold over the 2.5.8 routine</td></tr>
+            <tr><td><code>3.3.5</code> Help</td><td>POSSIBLE</td><td>Flags forms lacking a help affordance</td></tr>
+            <tr><td><code>3.3.6</code> Error Prevention (All)</td><td>POSSIBLE</td><td>Extends 3.3.4 to all submit actions</td></tr>
+          </tbody>
+        </table>
+      </article>
+    </section>
+
+    <!-- Free-only realistic roadmap -->
+    <section>
+      <h2>What’s still open — remaining roadmap</h2>
+      <p class="lead">
+        The analyzer currently implements 62 criteria. Two A+AA gaps remain: one needs an architectural change (multi-page batch mode), one is architecturally out of scope for any static-analysis API.
+      </p>
+
+      <div class="tier-grid">
+        <article class="tier-card warning">
+          <h3>What's left — requires architectural lift
+            <span class="tier-pill warning">Free · architecture work</span>
+          </h3>
+          <div class="scope">If executed: A+AA → 54 / 55 (98.2%)</div>
+          <ul>
+            <li>
+              <span class="crit">3.2.3 / 3.2.4 Consistent Navigation &amp; Identification</span> · AA · ~1 week combined
+              <span class="why">Add an optional <code>urls=[…]</code> batch parameter to the HTML route. Run each URL through the existing analyzer, then diff nav landmarks (<code>&lt;nav&gt;</code>, <code>role="navigation"</code>) and accessible names of components with matching functions. The analyzer is single-document today; this is a route-level / contract-level change, not a rule-level one.</span>
+            </li>
+          </ul>
+        </article>
+
+        <article class="tier-card muted">
+          <h3>Honestly not closeable
+            <span class="tier-pill muted">Cost is not the blocker</span>
+          </h3>
+          <div class="scope">Skip — would produce mostly noise</div>
+          <ul>
+            <li>
+              <span class="crit">1.2.4 Captions (Live)</span> · AA
+              <span class="why">Requires monitoring a live audio stream in real time. Not technically achievable in a static-analysis API regardless of budget. Belongs in a separate streaming-monitor service.</span>
+            </li>
+            <li>
+              <span class="crit">21 of 31 remaining AAA criteria</span>
+              <span class="why">After implementing 10 AAA criteria in the current release, the remaining 21 require human judgement (reading level, sign language, abbreviation expansion, unusual word definitions, focus context, change on request, enhanced authentication). Implementing as automation produces mostly noise. Cost is not the blocker — signal quality is.</span>
+            </li>
+          </ul>
+        </article>
+      </div>
+
+      <div class="verification" style="border-left-color: var(--cp-success); margin-top: 1.25rem;">
+        <strong>If we add multi-page batch mode (3.2.3 / 3.2.4)</strong>
+        <p style="margin: 0.45rem 0 0; color: var(--cp-text-muted);">
+          Coverage progression: <strong>52 (today) → 54 of 56</strong> A+AA criteria.
+          That is <strong>98.2% of A+AA</strong> — the practical ceiling for a static-analysis API, with the
+          remaining gap (1.2.4 Live Captions) being architecturally out of scope rather than effort-bounded.
+        </p>
+      </div>
+    </section>
+
+    <!-- After closure: what genuinely can't be closed -->
+    <section>
+      <h2>What can’t be automated — the honest breakdown</h2>
+      <p class="lead">
+        Beyond the current 62 implemented criteria, adding multi-page batch mode (3.2.3 / 3.2.4) gets to 54/55 A+AA (98.2%). The remaining uncovered criteria fall into three unresolved categories.
+      </p>
+
+      <div class="tier-grid">
+        <!-- BUCKET B: needs human judgement -->
+        <article class="tier-card muted">
+          <h3>Bucket B — Needs human judgement
+            <span class="tier-pill muted">No automation works · paid or free</span>
+          </h3>
+          <div class="scope">AAA criteria where any automation produces noise</div>
+          <ul>
+            <li>
+              <span class="crit">1.3.6 Identify Purpose</span> · <span class="crit">1.4.8 Visual Presentation</span> · <span class="crit">2.4.8 Location</span>
+              <span class="why">All require interpreting authorial intent (\"what is the purpose of this field?\", \"does the page tell the user where they are?\"). No algorithm \u2014 paid or free \u2014 reliably gets this right.</span>
+            </li>
+            <li>
+              <span class="crit">3.1.3 Unusual Words</span> · <span class="crit">3.1.4 Abbreviations</span> · <span class="crit">3.1.6 Pronunciation</span>
+              <span class="why">Require domain-specific glossaries the analyzer cannot know. \"Unusual\" is relative to audience. Even a paid LLM would guess.</span>
+            </li>
+            <li>
+              <span class="crit">2.2.3 No Timing</span> · <span class="crit">2.2.4 Interruptions</span> · <span class="crit">2.2.5 Re-authenticating</span> · <span class="crit">2.2.6 Timeouts</span>
+              <span class="why">Require knowing whether timing exists, whether it's \"essential,\" and whether user notification patterns are present. Requires session simulation and product-specific knowledge.</span>
+            </li>
+            <li>
+              <span class="crit">2.3.3 Animation from Interactions</span> · <span class="crit">2.5.6 Concurrent Input Mechanisms</span> · <span class="crit">3.2.5 Change on Request</span>
+              <span class="why">All depend on understanding user-initiated vs system-initiated changes \u2014 a distinction only a human reviewer can reliably draw.</span>
+            </li>
+            <li>
+              <span class="crit">3.3.9 Accessible Authentication (Enhanced)</span>
+              <span class="why">AAA strict variant of 3.3.8. Requires evaluating an authentication flow end-to-end and judging whether any step depends on object recognition, image recognition, or recall. Auth UX lives across multiple pages and stateful transitions \u2014 out of scope for a single-document static analyzer.</span>
+            </li>
+          </ul>
+          <p class="why" style="margin-top: 0.6rem;">
+            <strong>Cost to address:</strong> <strong>$0 \u2014 because no tool solves it.</strong> These belong in a
+            manual review checklist, not an automated analyzer. Spending money on AI here would lower signal quality,
+            not raise it.
+          </p>
+        </article>
+
+        <!-- BUCKET C: architecturally out of scope -->
+        <article class="tier-card muted">
+          <h3>Bucket C — Architecturally out of scope
+            <span class="tier-pill muted">$0 to skip · ~$$$ to build a separate product</span>
+          </h3>
+          <div class="scope">Live media + frame-by-frame video analysis</div>
+          <ul>
+            <li>
+              <span class="crit">1.2.4 Captions (Live)</span> · AA \u2014 the one remaining A+AA gap
+              <span class="why">Requires monitoring a real-time audio stream. Not technically possible in a static-analysis API regardless of budget. Would need a separate streaming-monitor service.</span>
+            </li>
+            <li>
+              <span class="crit">1.2.9 Audio-only (Live)</span> · AAA
+              <span class="why">Same blocker as 1.2.4.</span>
+            </li>
+            <li>
+              <span class="crit">1.4.7 Low or No Background Audio</span> · AAA
+              <span class="why">Requires audio-track analysis on every video embedded in a document. Possible with Tesseract-equivalent free libraries for audio (e.g. local Whisper), but the analyzer would need to extract and decode audio per video \u2014 a different product shape.</span>
+            </li>
+            <li>
+              <span class="crit">2.3.2 Three Flashes</span> · AAA
+              <span class="why">Requires frame-by-frame luminance analysis on every embedded video. Doable with ffmpeg (free) + custom code, but again \u2014 different product shape, not a per-document checker.</span>
+            </li>
+          </ul>
+          <p class="why" style="margin-top: 0.6rem;">
+            <strong>Cost to address:</strong> Engineering only \u2014 the tooling (ffmpeg, Whisper, etc.) is free.
+            But this is a <em>separate product</em>, not a feature add. The right call is to skip these and tell
+            customers the analyzer is document-static, not stream-monitoring.
+          </p>
+        </article>
+
+        <!-- BUCKET D: would actually cost money -->
+        <article class="tier-card danger">
+          <h3>Bucket D — Would actually cost money
+            <span class="tier-pill danger">$$$ paid services required</span>
+          </h3>
+          <div class="scope">The only bucket where money is the blocker</div>
+          <ul>
+            <li>
+              <span class="crit">1.2.6 Sign Language (Prerecorded)</span> · AAA
+              <span class="why">
+                Requires sign-language recognition on video. <strong>Free path does not exist at production quality.</strong>
+                Open-source sign-language recognition models are research-grade and don't generalize across dialects.
+                A real implementation would need a paid vision API (e.g. specialized accessibility-AI vendors charging
+                per-minute of video) or a custom-trained model (significant upfront ML cost). <strong>Recommend: do not implement.</strong>
+              </span>
+            </li>
+            <li>
+              <span class="crit">1.2.7 Extended Audio Description</span> · <span class="crit">1.2.8 Media Alternative (Text)</span> · AAA
+              <span class="why">
+                Both require analyzing video content (visual scene changes for 1.2.7, full transcript completeness for 1.2.8).
+                <strong>Free path possible</strong> with self-hosted Whisper + local vision models, but production-quality requires
+                paid speech-to-text (Azure Speech / AWS Transcribe / Google STT \u2014 priced per audio-hour) and paid vision APIs.
+                Cost scales with corpus size.
+              </span>
+            </li>
+            <li>
+              <span class="crit">3.1.5 Reading Level</span> · AAA
+              <span class="why">
+                Requires a language model to estimate readability beyond simple Flesch-Kincaid (which would be free but
+                inaccurate on technical content). Production-quality estimates need either a paid LLM API call per
+                document or a self-hosted model with non-trivial compute. <strong>Free path: Flesch-Kincaid is shipped with
+                Python's <code>textstat</code> library \u2014 we could add it for $0 with the caveat that scores are heuristic, not authoritative.</strong>
+              </span>
+            </li>
+          </ul>
+          <p class="why" style="margin-top: 0.6rem;">
+            <strong>Total spend if all three were implemented with paid services:</strong> highly variable \u2014
+            depends on document volume. Order-of-magnitude: cents per document for STT, dollars per document for
+            sign-language analysis (when commercially viable models become available). <strong>Recommendation: skip Bucket D entirely</strong>
+            unless a specific contract demands AAA and is willing to fund the per-document cost. The 3.1.5 free-with-Flesch-Kincaid
+            option is the only one worth a real conversation.
+          </p>
+        </article>
+      </div>
+
+      <div class="verification" style="border-left-color: var(--cp-warning); margin-top: 1.5rem;">
+        <strong>Bottom line on residual gaps</strong>
+        <ul>
+          <li><strong>After free roadmap executes:</strong> 54 / 55 A+AA (98.2%), 64 / 86 full (74.4%).</li>
+          <li><strong>Bucket B:</strong> 14 AAA criteria automation will never solve well. $0 to acknowledge, $0 to skip. These need a human reviewer.</li>
+          <li><strong>Bucket C:</strong> 4 criteria requiring live-media or frame-by-frame video analysis. Tooling is free; this is a separate product, not a feature.</li>
+          <li><strong>Bucket D (the only paid bucket):</strong> 4\u20135 AAA criteria where production quality genuinely needs paid speech / vision / LLM APIs. Recommend skipping unless a contract funds it. 3.1.5 has a free Flesch-Kincaid fallback worth discussing.</li>
+        </ul>
+        <p style="margin: 0.5rem 0 0; color: var(--cp-text-muted);">
+          Realistic upper bound for a free analyzer: <strong>~64 / 86 (75%) of full WCAG 2.2</strong> after closing
+          everything closeable for $0. The remaining ~25% is split between \"human-judgement only\" and \"different
+          product shape entirely.\"
+        </p>
+      </div>
+    </section>
+    <!-- Why we don't cover -->
+    <section>
+      <h2>Open gaps — what they are and what would close each one</h2>
+      <p class="lead">
+        These are the criteria the analyzer does not cover today. Each gap is a deliberate tradeoff, not an oversight.
+      </p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Criterion</th>
+              <th>Level</th>
+              <th>Tier</th>
+              <th>Why not implemented yet</th>
+              <th>What would close it</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>1.2.4</code> Captions (Live)</td>
+              <td>AA</td>
+              <td><span class="tier-pill muted">3</span></td>
+              <td>Live-stream captioning cannot be evaluated statically.</td>
+              <td>Out of scope for a static-analysis API. Belongs in a streaming-monitor service.</td>
+            </tr>
+            <tr>
+              <td><code>3.2.3</code> Consistent Navigation</td>
+              <td>AA</td>
+              <td><span class="tier-pill info">2</span></td>
+              <td>Requires multi-document comparison; the API is single-document.</td>
+              <td>Add a "site bundle" mode that accepts N URLs / files and runs a cross-page diff on nav landmarks. Architectural change.</td>
+            </tr>
+            <tr>
+              <td><code>3.2.4</code> Consistent Identification</td>
+              <td>AA</td>
+              <td><span class="tier-pill info">2</span></td>
+              <td>Same as 3.2.3 — requires a multi-document baseline.</td>
+              <td>Same bundle mode as 3.2.3; checks that components with the same function carry the same accessible name across pages.</td>
+            </tr>
+            <tr>
+              <td>Remaining 21 AAA criteria</td>
+              <td>AAA</td>
+              <td><span class="tier-pill muted">4</span></td>
+              <td>Most remaining AAA criteria require human judgement (reading level, abbreviations, sign language, live media, enhanced authentication). Automation produces noise — signal quality is the blocker, not cost.</td>
+              <td>Implement selectively only when a specific customer contract requires named AAA criteria. Not a roadmap item.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Confidence statement -->
+    <section>
+      <h2>Coverage summary</h2>
+      <div class="verification">
+        <strong>Current state</strong>
+        <p style="margin: 0.5rem 0 0;">
+          The WCAG Analyzer implements <strong>62 of the 86 active WCAG 2.2 criteria</strong> across DOCX, PPTX,
+          XLSX, PDF, and HTML. That works out to <strong>100% of Level A</strong>, <strong>87.5% of Level AA,
+          94.5% of A + AA combined,</strong> and <strong>96.0% of practical A + AA</strong> (excluding live
+          time-based media, which requires a streaming monitor rather than a static-analysis API), plus
+          <strong>10 / 31 AAA</strong> (1.4.6, 1.4.9, 2.1.3, 2.4.9, 2.4.10, 2.4.12, 2.4.13, 2.5.5, 3.3.5, 3.3.6).
+          Coverage is verified by static extraction from analyzer source, by a real 39-file end-to-end corpus run
+          (39/39 pass, 22 criteria fired), and by the unit suite (9/9 hardening + 505/505 functional regression).
+          The two remaining A+AA gaps are <strong>multi-page consistency</strong> (3.2.3, 3.2.4 — needs an
+          optional batch-mode API contract) and <strong>live captions</strong> (1.2.4 — out of scope for any
+          static-analysis service).
+        </p>
+      </div>
+    </section>
+
+    <footer>
+      Generated 2026-05-18 from analyzer source in <code>wwwroot/wcag/analyzers/</code>. WCAG 2.2 totals reflect the
+      W3C recommendation as published October 2023 (with 4.1.1 Parsing deprecated). Verification artifacts:
+      <code>corpus_smoke_results.json</code>, <code>tests/test_hardening.py</code>, <code>tests/</code>.
+    </footer>
+  </main>
+
+  <script>
+    document.getElementById("themeToggle").addEventListener("click", () => {
+      const root = document.documentElement;
+      const current = root.getAttribute("data-theme") || "light";
+      root.setAttribute("data-theme", current === "light" ? "dark" : "light");
+    });
+  </script>
+</body>
+</html>
+

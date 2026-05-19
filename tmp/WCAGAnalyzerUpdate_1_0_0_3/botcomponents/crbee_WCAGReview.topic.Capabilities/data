@@ -1,0 +1,57 @@
+kind: AdaptiveDialog
+beginDialog:
+  kind: OnRecognizedIntent
+  id: main
+  intent:
+    displayName: Capabilities
+    includeInOnSelectIntent: false
+    triggerQueries:
+      - What can you do
+      - What are your capabilities
+      - How complete is this tool
+      - What's your coverage
+      - How many rules do you check
+      - Limitations
+      - What don't you do
+      - Probability of detection
+      - Testing coverage
+      - How does this work
+
+  actions:
+    - kind: SendActivity
+      id: sendMessage_capabilities
+      activity:
+        text:
+          - |
+            ## WCAG Review Assistant — Capabilities & Disclaimer
+
+            ### What This Tool Can Help With
+            - Provides general accessibility guidance aligned with WCAG 2.2
+            - Answers questions about WCAG criteria, guidelines, and accessibility concepts
+            - Reviews uploaded DOCX, PPTX, PDF, XLSX, and HTML files for accessibility issues
+            - Returns evidence-backed confirmed and possible findings to support remediation and human review
+
+            ### Important Disclaimer
+            - The Gilead Accessibility Agent provides general accessibility guidance aligned with WCAG 2.2 to support best practices and remediation.
+            - While highly reliable, outputs may not be 100% accurate, and complex or large content may require additional human review.
+            - To protect privacy and ensure compliance, please do not share or upload personal, confidential, or regulated information, data, or files into the tool.
+            - For situations where full accessibility assurance is required, or for individualized support, including accommodation requests, please follow appropriate internal processes or contact disabilityinclusion@gilead.com for secure and confidential assistance.
+
+            ### Important Limitations
+            - This tool does not replace human accessibility review, internal approval processes, or secure support channels.
+            - Automated analysis may miss issues or require human judgment, especially for complex, large, image-heavy, or context-dependent content.
+            - Results should be used to support best practices and remediation, not as a guarantee of final conformance.
+
+            ### Best Practices
+            - Start with confirmed findings.
+            - Review possible findings and OCR-supported results carefully.
+            - Combine automated output with manual accessibility review when assurance matters.
+            - Use internal processes for sensitive content and formal accessibility support.
+
+            ### Questions?
+            Ask me about a WCAG criterion, or upload a supported file for analysis.
+        speak:
+          - WCAG Review Assistant capabilities and disclaimer.
+
+    - kind: CancelAllDialogs
+      id: cancelAllDialogs_capabilities

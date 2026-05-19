@@ -21,6 +21,8 @@ from typing import List, Dict, Optional, Any
 from lxml import etree
 
 from wcag.models import Finding, RemediationResult
+from wcag.common.safe_xml import SAFE_XML_PARSER
+from wcag.common.utils import adjust_color_for_contrast
 
 P = "http://schemas.openxmlformats.org/presentationml/2006/main"
 A = "http://schemas.openxmlformats.org/drawingml/2006/main"
@@ -115,6 +117,28 @@ class PptxRemediator:
                     elif action == 'set_doc_title':
                         self._apply_set_doc_title(file_cache, rdata)
                         result.applied_remediations.append(rid)
+                    elif action == 'fix_contrast':
+                        fixed_count = self._apply_fix_contrast(file_cache, rdata)
+                        if fixed_count > 0:
+                            result.applied_remediations.append(rid)
+                        else:
+                            result.skipped_remediations.append(rid)
+                    elif action == 'fix_link_text':
+                        new_text = rdata.get('new_text')
+                        if new_text:
+                            fixed = self._apply_fix_link_text(file_cache, rdata, new_text)
+                            if fixed > 0:
+                                result.applied_remediations.append(rid)
+                            else:
+                                result.skipped_remediations.append(rid)
+                        else:
+                            result.skipped_remediations.append(rid)
+                    elif action == 'increase_font_size':
+                        bumped = self._apply_increase_font_size(file_cache, rdata)
+                        if bumped > 0:
+                            result.applied_remediations.append(rid)
+                        else:
+                            result.skipped_remediations.append(rid)
                     elif action in ('fix_slide_title',):
                         # Requires human-provided text — skip unless override given
                         new_text = rdata.get('new_text')
@@ -146,7 +170,7 @@ class PptxRemediator:
         path = _get_slide_path(slide_num)
         if path not in cache:
             raise ValueError(f"Slide file not found: {path}")
-        root = etree.fromstring(cache[path])
+        root = etree.fromstring(cache[path], SAFE_XML_PARSER)
         spTree = root.find(f'.//{{{P}}}spTree')
         if spTree is None:
             raise ValueError("spTree not found in slide")
@@ -163,7 +187,7 @@ class PptxRemediator:
         path = _get_slide_path(slide_num)
         if path not in cache:
             raise ValueError(f"Slide file not found: {path}")
-        root = etree.fromstring(cache[path])
+        root = etree.fromstring(cache[path], SAFE_XML_PARSER)
         spTree = root.find(f'.//{{{P}}}spTree')
         if spTree is None:
             raise ValueError("spTree not found")
@@ -220,7 +244,7 @@ class PptxRemediator:
         path = _get_slide_path(slide_num)
         if path not in cache:
             raise ValueError(f"Slide file not found: {path}")
-        root = etree.fromstring(cache[path])
+        root = etree.fromstring(cache[path], SAFE_XML_PARSER)
         spTree = root.find(f'.//{{{P}}}spTree')
         if spTree is None:
             raise ValueError("spTree not found")
@@ -258,7 +282,7 @@ class PptxRemediator:
         path = 'ppt/presentation.xml'
         if path not in cache:
             raise ValueError("presentation.xml not found")
-        root = etree.fromstring(cache[path])
+        root = etree.fromstring(cache[path], SAFE_XML_PARSER)
         dts = root.find(f'.//{{{P}}}defaultTextStyle')
         if dts is None:
             raise ValueError("defaultTextStyle not found in presentation.xml")
@@ -272,7 +296,7 @@ class PptxRemediator:
         path = 'docProps/core.xml'
         if path not in cache:
             raise ValueError("docProps/core.xml not found")
-        root = etree.fromstring(cache[path])
+        root = etree.fromstring(cache[path], SAFE_XML_PARSER)
         title_el = root.find(f'{{{DC}}}title')
         if title_el is None:
             title_el = etree.SubElement(root, f'{{{DC}}}title')
@@ -284,7 +308,7 @@ class PptxRemediator:
         path = _get_slide_path(slide_num)
         if path not in cache:
             raise ValueError(f"Slide file not found: {path}")
-        root = etree.fromstring(cache[path])
+        root = etree.fromstring(cache[path], SAFE_XML_PARSER)
         for sp in root.findall(f'.//{{{P}}}sp'):
             nvSpPr = sp.find(f'{{{P}}}nvSpPr')
             if nvSpPr is not None:
@@ -313,3 +337,208 @@ class PptxRemediator:
                                     t_new.text = new_text
                         break
         cache[path] = etree.tostring(root, xml_declaration=True, encoding='UTF-8', standalone=True)
+
+    # ── Contrast fix (WCAG 1.4.3) ────────────────────────────────────────────
+
+    def _apply_fix_contrast(self, cache: Dict[str, bytes], rdata: dict) -> int:
+        """Adjust text colors on the named shapes to meet a target contrast ratio
+        against an assumed white slide background.
+
+        Only modifies runs whose color is stored as ``a:srgbClr`` (explicit hex).
+        Theme references (``a:schemeClr``) are intentionally left untouched —
+        rewriting them would either need full theme resolution or would break
+        inheritance for unrelated text. Those cases stay as guidance findings.
+
+        Returns the number of runs modified.
+        """
+        slide_num = rdata.get('slide')
+        if slide_num is None:
+            raise ValueError("fix_contrast requires 'slide' in remediation_data")
+        target_shapes = set(rdata.get('shapes') or [])
+        target_ratio = float(rdata.get('target_ratio', 4.5))
+        bg_hex = (rdata.get('background_hex') or 'FFFFFF').lstrip('#').upper()
+
+        path = _get_slide_path(slide_num)
+        if path not in cache:
+            raise ValueError(f"Slide file not found: {path}")
+        root = etree.fromstring(cache[path], SAFE_XML_PARSER)
+        spTree = root.find(f'.//{{{P}}}spTree')
+        if spTree is None:
+            raise ValueError("spTree not found in slide")
+
+        fixed = 0
+        for sp in spTree.findall(f'{{{P}}}sp'):
+            nvSpPr = sp.find(f'{{{P}}}nvSpPr')
+            if nvSpPr is None:
+                continue
+            cNvPr = nvSpPr.find(f'{{{P}}}cNvPr')
+            if cNvPr is None:
+                continue
+            shape_name = cNvPr.get('name', '')
+            if target_shapes and shape_name not in target_shapes:
+                continue
+
+            txBody = sp.find(f'{{{P}}}txBody')
+            if txBody is None:
+                continue
+
+            # Adjust explicit srgbClr colors on each run.
+            for r in txBody.findall(f'.//{{{A}}}r'):
+                rPr = r.find(f'{{{A}}}rPr')
+                if rPr is None:
+                    continue
+                solidFill = rPr.find(f'{{{A}}}solidFill')
+                if solidFill is None:
+                    continue
+                srgbClr = solidFill.find(f'{{{A}}}srgbClr')
+                if srgbClr is None:
+                    # schemeClr or other — out of scope for safe auto-fix.
+                    continue
+                current = (srgbClr.get('val') or '').upper()
+                if len(current) != 6:
+                    continue
+                new_hex = adjust_color_for_contrast(current, bg_hex, target_ratio)
+                if new_hex and new_hex.upper() != current:
+                    srgbClr.set('val', new_hex)
+                    fixed += 1
+
+        if fixed > 0:
+            cache[path] = etree.tostring(
+                root, xml_declaration=True, encoding='UTF-8', standalone=True
+            )
+        return fixed
+    # ── Link text fix (WCAG 2.4.4) ───────────────────────────────────────────
+
+    def _apply_fix_link_text(
+        self,
+        cache: Dict[str, bytes],
+        rdata: dict,
+        new_text: str,
+    ) -> int:
+        """Replace the display text of hyperlink run(s) matching ``current_text``.
+
+        The PPTX analyzer locates a non-descriptive link by its current display
+        text rather than by a stable shape/run id, because PowerPoint links are
+        embedded inside arbitrary text boxes. We mirror that lookup here:
+        within the named slide, find every ``a:r`` run whose ``a:rPr`` contains
+        an ``a:hlinkClick`` and whose ``a:t`` text matches ``current_text``;
+        rewrite the text on the first match found.
+
+        Returns the number of runs updated.
+        """
+        slide_num = rdata.get('slide')
+        if slide_num is None:
+            raise ValueError("fix_link_text requires 'slide' in remediation_data")
+        current_text = rdata.get('current_text')
+        if current_text is None:
+            raise ValueError("fix_link_text requires 'current_text' in remediation_data")
+
+        path = _get_slide_path(slide_num)
+        if path not in cache:
+            raise ValueError(f"Slide file not found: {path}")
+        root = etree.fromstring(cache[path], SAFE_XML_PARSER)
+
+        updated = 0
+        for r in root.findall(f'.//{{{A}}}r'):
+            rPr = r.find(f'{{{A}}}rPr')
+            if rPr is None or rPr.find(f'{{{A}}}hlinkClick') is None:
+                continue
+            t_el = r.find(f'{{{A}}}t')
+            if t_el is None:
+                continue
+            if (t_el.text or '') != current_text:
+                continue
+            t_el.text = new_text
+            updated += 1
+            # Only fix the first match — link texts are unique enough that
+            # blanket-replacing all occurrences would surprise the user.
+            break
+
+        if updated > 0:
+            cache[path] = etree.tostring(
+                root, xml_declaration=True, encoding='UTF-8', standalone=True
+            )
+        return updated
+
+    # ── Font size bump (WCAG 1.4.4) ──────────────────────────────────────────
+
+    def _apply_increase_font_size(self, cache: Dict[str, bytes], rdata: dict) -> int:
+        """Raise the font size on flagged shapes to meet a minimum.
+
+        The analyzer emits ``affected_shapes`` (names) and ``threshold_pt``
+        (the limit it complained about). For each run inside those shapes
+        whose explicit ``a:rPr/@sz`` (in 100ths of a point) is below the
+        threshold, the run's size is bumped to ``target_pt * 100``.
+
+        Runs without an explicit ``sz`` are left alone — they inherit from a
+        master or layout, and adding a hard size would override that.
+
+        Recognized keys in ``remediation_data``:
+          - ``slide`` (required): 1-based slide number
+          - ``affected_shapes`` (optional): list of shape names to limit scope;
+            empty/missing means every shape on the slide
+          - ``threshold_pt`` (optional, default 11): only bump runs strictly
+            below this size
+          - ``target_pt`` (optional, default ``max(12, threshold_pt)``): the
+            size we bump to
+        """
+        slide_num = rdata.get('slide')
+        if slide_num is None:
+            raise ValueError("increase_font_size requires 'slide' in remediation_data")
+        try:
+            threshold_pt = float(rdata.get('threshold_pt', 11))
+        except (TypeError, ValueError):
+            threshold_pt = 11.0
+        try:
+            target_pt = float(rdata.get('target_pt', max(12.0, threshold_pt)))
+        except (TypeError, ValueError):
+            target_pt = max(12.0, threshold_pt)
+        if target_pt < threshold_pt:
+            target_pt = threshold_pt
+
+        threshold_sz = int(threshold_pt * 100)
+        target_sz = int(target_pt * 100)
+        affected = set(rdata.get('affected_shapes') or [])
+
+        path = _get_slide_path(slide_num)
+        if path not in cache:
+            raise ValueError(f"Slide file not found: {path}")
+        root = etree.fromstring(cache[path], SAFE_XML_PARSER)
+        spTree = root.find(f'.//{{{P}}}spTree')
+        if spTree is None:
+            raise ValueError("spTree not found in slide")
+
+        bumped = 0
+        for sp in spTree.findall(f'{{{P}}}sp'):
+            nvSpPr = sp.find(f'{{{P}}}nvSpPr')
+            if nvSpPr is None:
+                continue
+            cNvPr = nvSpPr.find(f'{{{P}}}cNvPr')
+            if cNvPr is None:
+                continue
+            shape_name = cNvPr.get('name', '')
+            if affected and shape_name not in affected:
+                continue
+            txBody = sp.find(f'{{{P}}}txBody')
+            if txBody is None:
+                continue
+            for r in txBody.findall(f'.//{{{A}}}r'):
+                rPr = r.find(f'{{{A}}}rPr')
+                if rPr is None:
+                    continue
+                sz_str = rPr.get('sz')
+                if not sz_str:
+                    continue
+                try:
+                    current = int(sz_str)
+                except ValueError:
+                    continue
+                if 0 < current < threshold_sz:
+                    rPr.set('sz', str(target_sz))
+                    bumped += 1
+
+        if bumped > 0:
+            cache[path] = etree.tostring(
+                root, xml_declaration=True, encoding='UTF-8', standalone=True
+            )
+        return bumped

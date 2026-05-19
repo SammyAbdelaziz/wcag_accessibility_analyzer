@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WCAG Upload Bridge</title>
+  <script>
+    (() => {
+      const param = new URLSearchParams(window.location.search).get("clawpilotTheme");
+      const theme =
+        param || (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+      document.documentElement.setAttribute("data-theme", theme);
+    })();
+  </script>
+  <style>
+    :root {
+      color-scheme: light;
+      --cp-bg: #f7f4ef;
+      --cp-bg-elevated: #fcfbf8;
+      --cp-surface: #ffffff;
+      --cp-surface-soft: #f5f5f5;
+      --cp-border: #dedede;
+      --cp-border-strong: #919191;
+      --cp-text: #242424;
+      --cp-text-muted: #5c5c5c;
+      --cp-text-soft: #6f6f6f;
+      --cp-accent: #b11f4b;
+      --cp-accent-hover: #9a1a41;
+      --cp-accent-soft: rgba(177, 31, 75, 0.08);
+      --cp-accent-fg: #ffffff;
+      --cp-success: #16a34a;
+      --cp-danger: #dc2626;
+      --cp-warning: #f59e0b;
+      --cp-link: #0078d4;
+      --cp-shadow: 0 18px 48px rgba(0, 0, 0, 0.12);
+      --cp-overlay: rgba(255, 255, 255, 0.8);
+      --cp-panel: rgba(255, 255, 255, 0.86);
+      --cp-panel-strong: rgba(255, 255, 255, 0.96);
+      --cp-sheen: rgba(255, 255, 255, 0.55);
+      --cp-highlight: rgba(177, 31, 75, 0.12);
+    }
+    html[data-theme="dark"] {
+      color-scheme: dark;
+      --cp-bg: #3d3b3a;
+      --cp-bg-elevated: #343231;
+      --cp-surface: #292929;
+      --cp-surface-soft: #2e2e2e;
+      --cp-border: #474747;
+      --cp-border-strong: #5f5f5f;
+      --cp-text: #dedede;
+      --cp-text-muted: #919191;
+      --cp-text-soft: #b0b0b0;
+      --cp-accent: #fd8ea1;
+      --cp-accent-hover: #fb7b91;
+      --cp-accent-soft: rgba(253, 142, 161, 0.14);
+      --cp-accent-fg: #1a1a1a;
+      --cp-success: #4ade80;
+      --cp-danger: #f87171;
+      --cp-warning: #fbbf24;
+      --cp-link: #4da6ff;
+      --cp-shadow: 0 18px 48px rgba(0, 0, 0, 0.32);
+      --cp-overlay: rgba(41, 41, 41, 0.88);
+      --cp-panel: rgba(41, 41, 41, 0.72);
+      --cp-panel-strong: rgba(41, 41, 41, 0.96);
+      --cp-sheen: rgba(255, 255, 255, 0.04);
+      --cp-highlight: rgba(253, 142, 161, 0.12);
+    }
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      font-family: "Segoe UI", Aptos, Calibri, -apple-system, BlinkMacSystemFont, sans-serif;
+      background: var(--cp-bg);
+      color: var(--cp-text);
+    }
+    .shell {
+      max-width: 1100px;
+      margin: 0 auto;
+      padding: 24px;
+      display: grid;
+      gap: 20px;
+    }
+    .hero,
+    .panel,
+    .result {
+      background: var(--cp-surface);
+      border: 1px solid var(--cp-border);
+      border-radius: 16px;
+      box-shadow: var(--cp-shadow);
+    }
+    .hero {
+      padding: 24px;
+      background: linear-gradient(135deg, var(--cp-surface) 0%, var(--cp-bg-elevated) 100%);
+    }
+    h1,
+    h2,
+    p {
+      margin: 0;
+    }
+    .hero p,
+    .muted {
+      color: var(--cp-text-muted);
+    }
+    .layout {
+      display: grid;
+      gap: 20px;
+      grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
+    }
+    .panel,
+    .result {
+      padding: 20px;
+      display: grid;
+      gap: 16px;
+    }
+    label {
+      display: grid;
+      gap: 8px;
+      font-size: 14px;
+      color: var(--cp-text-muted);
+    }
+    input,
+    select,
+    button,
+    textarea {
+      font: inherit;
+      border-radius: 10px;
+      border: 1px solid var(--cp-border);
+      background: var(--cp-bg-elevated);
+      color: var(--cp-text);
+      padding: 12px 14px;
+    }
+    input:focus,
+    select:focus,
+    button:focus,
+    textarea:focus {
+      outline: 2px solid var(--cp-accent);
+      outline-offset: 2px;
+      border-color: var(--cp-border-strong);
+    }
+    button {
+      background: var(--cp-accent);
+      color: var(--cp-accent-fg);
+      border-color: var(--cp-accent);
+      cursor: pointer;
+      font-weight: 600;
+    }
+    button:hover {
+      background: var(--cp-accent-hover);
+    }
+    button:disabled {
+      opacity: 0.6;
+      cursor: wait;
+    }
+    .grid {
+      display: grid;
+      gap: 12px;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .chip {
+      padding: 8px 10px;
+      border-radius: 999px;
+      background: var(--cp-accent-soft);
+      color: var(--cp-text);
+      border: 1px solid var(--cp-border);
+      font-size: 12px;
+    }
+    .summary {
+      display: grid;
+      gap: 12px;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .metric {
+      padding: 14px;
+      border: 1px solid var(--cp-border);
+      border-radius: 10px;
+      background: var(--cp-bg-elevated);
+    }
+    .metric strong {
+      display: block;
+      font-size: 24px;
+      margin-top: 4px;
+      color: var(--cp-text);
+    }
+    .ok {
+      color: var(--cp-success);
+    }
+    .warn {
+      color: var(--cp-warning);
+    }
+    .danger {
+      color: var(--cp-danger);
+    }
+    pre {
+      margin: 0;
+      padding: 16px;
+      border-radius: 10px;
+      background: var(--cp-surface-soft);
+      border: 1px solid var(--cp-border);
+      overflow: auto;
+      font-family: Consolas, "Courier New", Courier, monospace;
+      font-size: 12px;
+      line-height: 1.5;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .note {
+      padding: 12px 14px;
+      border: 1px solid var(--cp-border);
+      border-radius: 10px;
+      background: var(--cp-accent-soft);
+      color: var(--cp-text-muted);
+      font-size: 13px;
+    }
+    @media (max-width: 900px) {
+      .layout,
+      .grid,
+      .summary {
+        grid-template-columns: 1fr;
+      }
+      .shell {
+        padding: 16px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <section class="hero">
+      <h1>WCAG Upload Bridge</h1>
+      <p>Use this local page to test file uploads against any analyzer endpoint that accepts <code>POST /api/analyze</code> with multipart form upload.</p>
+    </section>
+
+    <section class="layout">
+      <form class="panel" id="bridge-form">
+        <h2>Request</h2>
+        <label>
+          Endpoint URL
+          <input id="endpoint" name="endpoint" value="https://ca-wcag-1965.graybay-4e80eca5.eastus2.azurecontainerapps.io/api/analyze" />
+        </label>
+        <div class="grid">
+          <label>
+            OCR Mode
+            <select id="ocr-mode" name="ocr-mode">
+              <option value="auto">auto</option>
+              <option value="false">false</option>
+              <option value="true">true</option>
+            </select>
+          </label>
+          <label>
+            File
+            <input id="file-input" name="file-input" type="file" required />
+          </label>
+        </div>
+        <div class="chips">
+          <span class="chip">DOCX/PPTX: auto by default</span>
+          <span class="chip">PDF: use true for scanned PDFs</span>
+          <span class="chip">HTML/XLSX: OCR usually unnecessary</span>
+        </div>
+        <div class="note">This page is best for no-auth analyzer endpoints. If the endpoint requires auth or CORS changes, use PowerShell or Azure CLI smoke scripts instead.</div>
+        <button id="submit-button" type="submit">Upload and Analyze</button>
+      </form>
+
+      <section class="result">
+        <h2>Summary</h2>
+        <div class="summary">
+          <div class="metric"><span class="muted">File Type</span><strong id="metric-type">-</strong></div>
+          <div class="metric"><span class="muted">Verdict</span><strong id="metric-verdict">-</strong></div>
+          <div class="metric"><span class="muted">Confirmed</span><strong id="metric-confirmed">-</strong></div>
+          <div class="metric"><span class="muted">Possible</span><strong id="metric-possible">-</strong></div>
+        </div>
+        <div class="note" id="status">Ready.</div>
+        <pre id="response-output">No response yet.</pre>
+      </section>
+    </section>
+  </main>
+
+  <script>
+    const form = document.getElementById('bridge-form');
+    const endpointInput = document.getElementById('endpoint');
+    const ocrModeInput = document.getElementById('ocr-mode');
+    const fileInput = document.getElementById('file-input');
+    const button = document.getElementById('submit-button');
+    const status = document.getElementById('status');
+    const responseOutput = document.getElementById('response-output');
+    const metricType = document.getElementById('metric-type');
+    const metricVerdict = document.getElementById('metric-verdict');
+    const metricConfirmed = document.getElementById('metric-confirmed');
+    const metricPossible = document.getElementById('metric-possible');
+
+    function setSummary(data) {
+      metricType.textContent = data?.file_type || '-';
+      metricVerdict.textContent = data?.summary?.conformance?.verdict || '-';
+      metricConfirmed.textContent = String(data?.summary?.confirmed_count ?? '-');
+      metricPossible.textContent = String(data?.summary?.possible_count ?? '-');
+      metricVerdict.className = data?.summary?.conformance?.verdict === 'pass' ? 'ok' : 'danger';
+    }
+
+    function setStatus(message, tone) {
+      status.textContent = message;
+      status.className = 'note';
+      if (tone === 'ok') status.classList.add('ok');
+      if (tone === 'warn') status.classList.add('warn');
+      if (tone === 'danger') status.classList.add('danger');
+    }
+
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const file = fileInput.files[0];
+      if (!file) {
+        setStatus('Choose a file first.', 'warn');
+        return;
+      }
+
+      const base = endpointInput.value.trim();
+      const url = new URL(base);
+      url.searchParams.set('includeOCR', ocrModeInput.value);
+
+      const payload = new FormData();
+      payload.append('file', file);
+
+      button.disabled = true;
+      setStatus('Uploading and waiting for analyzer response...', 'warn');
+      responseOutput.textContent = 'Request in progress...';
+
+      try {
+        const response = await fetch(url.toString(), {
+          method: 'POST',
+          body: payload
+        });
+        const text = await response.text();
+        let data = null;
+        try {
+          data = JSON.parse(text);
+        } catch {
+          data = { raw: text };
+        }
+        responseOutput.textContent = JSON.stringify(data, null, 2);
+        if (!response.ok) {
+          setSummary(null);
+          setStatus(`Request failed with HTTP ${response.status}.`, 'danger');
+          return;
+        }
+        setSummary(data);
+        setStatus('Analysis completed successfully.', 'ok');
+      } catch (error) {
+        setSummary(null);
+        responseOutput.textContent = String(error);
+        setStatus('Upload failed. If this is a browser CORS block, use the PowerShell smoke command instead.', 'danger');
+      } finally {
+        button.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,822 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>WCAG Analyzer Deployment Appendix</title>
+  <script>
+    (() => {
+      const param = new URLSearchParams(window.location.search).get("clawpilotTheme");
+      const theme =
+        param || (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+      document.documentElement.setAttribute("data-theme", theme);
+    })();
+  </script>
+  <style>
+    :root {
+      color-scheme: light;
+      --cp-bg: #f7f4ef;
+      --cp-bg-elevated: #fcfbf8;
+      --cp-surface: #ffffff;
+      --cp-surface-soft: #f5f5f5;
+      --cp-border: #dedede;
+      --cp-border-strong: #919191;
+      --cp-text: #242424;
+      --cp-text-muted: #5c5c5c;
+      --cp-text-soft: #6f6f6f;
+      --cp-accent: #b11f4b;
+      --cp-accent-hover: #9a1a41;
+      --cp-accent-soft: rgba(177, 31, 75, 0.08);
+      --cp-accent-fg: #ffffff;
+      --cp-success: #16a34a;
+      --cp-danger: #dc2626;
+      --cp-warning: #f59e0b;
+      --cp-link: #0078d4;
+      --cp-shadow: 0 18px 48px rgba(0, 0, 0, 0.12);
+      --cp-overlay: rgba(255, 255, 255, 0.8);
+      --cp-panel: rgba(255, 255, 255, 0.86);
+      --cp-panel-strong: rgba(255, 255, 255, 0.96);
+      --cp-sheen: rgba(255, 255, 255, 0.55);
+      --cp-highlight: rgba(177, 31, 75, 0.12);
+    }
+    html[data-theme="dark"] {
+      color-scheme: dark;
+      --cp-bg: #3d3b3a;
+      --cp-bg-elevated: #343231;
+      --cp-surface: #292929;
+      --cp-surface-soft: #2e2e2e;
+      --cp-border: #474747;
+      --cp-border-strong: #5f5f5f;
+      --cp-text: #dedede;
+      --cp-text-muted: #919191;
+      --cp-text-soft: #b0b0b0;
+      --cp-accent: #fd8ea1;
+      --cp-accent-hover: #fb7b91;
+      --cp-accent-soft: rgba(253, 142, 161, 0.14);
+      --cp-accent-fg: #1a1a1a;
+      --cp-success: #4ade80;
+      --cp-danger: #f87171;
+      --cp-warning: #fbbf24;
+      --cp-link: #4da6ff;
+      --cp-shadow: 0 18px 48px rgba(0, 0, 0, 0.32);
+      --cp-overlay: rgba(41, 41, 41, 0.88);
+      --cp-panel: rgba(41, 41, 41, 0.72);
+      --cp-panel-strong: rgba(41, 41, 41, 0.96);
+      --cp-sheen: rgba(255, 255, 255, 0.04);
+      --cp-highlight: rgba(253, 142, 161, 0.12);
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+
+    body {
+      margin: 0;
+      background:
+        radial-gradient(circle at top right, var(--cp-highlight), transparent 30%),
+        linear-gradient(180deg, var(--cp-bg-elevated), var(--cp-bg));
+      color: var(--cp-text);
+      font-family: "Segoe UI", Aptos, Calibri, -apple-system, BlinkMacSystemFont, sans-serif;
+      line-height: 1.55;
+    }
+
+    a { color: var(--cp-link); }
+    code, pre { font-family: Consolas, "Courier New", Courier, monospace; }
+
+    .page {
+      width: min(1400px, calc(100vw - 2rem));
+      margin: 0 auto;
+      padding: 1rem 0 4rem;
+    }
+
+    .hero {
+      display: grid;
+      gap: 1.25rem;
+      padding: 2rem;
+      border: 1px solid var(--cp-border);
+      border-radius: 16px;
+      background: linear-gradient(135deg, var(--cp-panel-strong), var(--cp-panel));
+      backdrop-filter: blur(6px);
+      box-shadow: var(--cp-shadow);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .hero::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(135deg, transparent, var(--cp-sheen));
+      pointer-events: none;
+    }
+
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      padding: 0.35rem 0.75rem;
+      border-radius: 999px;
+      width: fit-content;
+      background: var(--cp-accent-soft);
+      color: var(--cp-accent);
+      border: 1px solid var(--cp-border);
+      font-size: 0.82rem;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      font-weight: 700;
+    }
+
+    h1, h2, h3, h4 { margin: 0; line-height: 1.15; }
+    h1 { font-size: clamp(2rem, 3vw, 3.4rem); max-width: 18ch; }
+
+    .hero p {
+      margin: 0;
+      max-width: 78ch;
+      color: var(--cp-text-muted);
+      font-size: 1.02rem;
+    }
+
+    .summary-grid {
+      display: grid;
+      gap: 1rem;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    }
+
+    .mini-card {
+      background: var(--cp-surface);
+      border: 1px solid var(--cp-border);
+      border-radius: 16px;
+      box-shadow: 0 8px 20px var(--cp-highlight);
+      padding: 1rem;
+    }
+
+    .mini-card strong { display: block; font-size: 0.95rem; margin-bottom: 0.3rem; }
+    .mini-card span { color: var(--cp-text-muted); font-size: 0.92rem; }
+
+    .toc {
+      position: sticky;
+      top: 0;
+      z-index: 5;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      margin: 1rem 0 1.5rem;
+      padding: 0.85rem;
+      border: 1px solid var(--cp-border);
+      border-radius: 16px;
+      background: var(--cp-overlay);
+      backdrop-filter: blur(8px);
+    }
+
+    .toc a {
+      text-decoration: none;
+      padding: 0.55rem 0.8rem;
+      border-radius: 10px;
+      border: 1px solid var(--cp-border);
+      color: var(--cp-text);
+      background: var(--cp-surface);
+      font-size: 0.92rem;
+      font-weight: 600;
+    }
+
+    .toc a:hover { background: var(--cp-accent-soft); color: var(--cp-accent); }
+
+    .section-stack { display: grid; gap: 1.25rem; }
+
+    .section {
+      padding: 1.4rem;
+      background: var(--cp-surface);
+      border: 1px solid var(--cp-border);
+      border-radius: 16px;
+      box-shadow: 0 8px 20px var(--cp-highlight);
+    }
+
+    .section-header {
+      display: grid;
+      gap: 0.45rem;
+      margin-bottom: 1rem;
+    }
+
+    .section-header p,
+    .section > p,
+    .callout p,
+    td p,
+    li {
+      color: var(--cp-text-muted);
+      margin: 0;
+    }
+
+    .callout {
+      padding: 1rem 1.1rem;
+      border-left: 4px solid var(--cp-accent);
+      background: var(--cp-accent-soft);
+      border-radius: 0.625rem;
+      display: grid;
+      gap: 0.4rem;
+    }
+
+    .callout strong { color: var(--cp-text); }
+
+    .pill-row { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      padding: 0.35rem 0.7rem;
+      border-radius: 999px;
+      border: 1px solid var(--cp-border);
+      background: var(--cp-surface-soft);
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: var(--cp-text);
+    }
+
+    .pill.high { background: var(--cp-accent-soft); color: var(--cp-accent); }
+    .pill.warn { background: color-mix(in srgb, var(--cp-warning) 14%, var(--cp-surface)); color: var(--cp-text); }
+    .pill.success { background: color-mix(in srgb, var(--cp-success) 14%, var(--cp-surface)); color: var(--cp-text); }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      border-spacing: 0;
+      overflow: hidden;
+      border: 1px solid var(--cp-border);
+      border-radius: 16px;
+      background: var(--cp-surface);
+    }
+
+    thead th {
+      text-align: left;
+      padding: 0.9rem;
+      background: var(--cp-surface-soft);
+      border-bottom: 1px solid var(--cp-border);
+      color: var(--cp-text);
+      font-size: 0.9rem;
+    }
+
+    tbody td {
+      vertical-align: top;
+      padding: 0.95rem 0.9rem;
+      border-bottom: 1px solid var(--cp-border);
+      color: var(--cp-text-muted);
+      font-size: 0.93rem;
+    }
+
+    tbody tr:last-child td { border-bottom: none; }
+    tbody strong { color: var(--cp-text); }
+    .matrix-wrap { overflow: auto; }
+
+    .evidence-list { display: grid; gap: 0.75rem; }
+
+    .evidence-item {
+      padding: 0.9rem 1rem;
+      border: 1px solid var(--cp-border);
+      border-radius: 10px;
+      background: var(--cp-surface-soft);
+      display: grid;
+      gap: 0.25rem;
+    }
+
+    .evidence-item code {
+      padding: 0.15rem 0.3rem;
+      border-radius: 6px;
+      background: var(--cp-surface);
+      border: 1px solid var(--cp-border);
+      color: var(--cp-text);
+    }
+
+    .diagram-shell { display: grid; gap: 1rem; }
+
+    .diagram-card {
+      overflow: auto;
+      border: 1px solid var(--cp-border);
+      border-radius: 16px;
+      background: linear-gradient(180deg, var(--cp-bg-elevated), var(--cp-surface));
+      padding: 0.75rem;
+    }
+
+    svg { width: 100%; min-width: 1080px; height: auto; display: block; }
+    .svg-title { font: 700 22px "Segoe UI", Aptos, Calibri, -apple-system, BlinkMacSystemFont, sans-serif; fill: var(--cp-text); }
+    .svg-subtitle { font: 600 13px "Segoe UI", Aptos, Calibri, -apple-system, BlinkMacSystemFont, sans-serif; fill: var(--cp-text-muted); letter-spacing: 0.05em; text-transform: uppercase; }
+    .svg-box { fill: var(--cp-surface); stroke: var(--cp-border); stroke-width: 2; rx: 18; ry: 18; }
+    .svg-box-soft { fill: var(--cp-surface-soft); stroke: var(--cp-border); stroke-width: 2; rx: 18; ry: 18; }
+    .svg-box-accent { fill: var(--cp-accent-soft); stroke: var(--cp-accent); stroke-width: 2; rx: 18; ry: 18; }
+    .svg-boundary { fill: transparent; stroke: var(--cp-border-strong); stroke-width: 2; stroke-dasharray: 10 8; rx: 20; ry: 20; }
+    .svg-arrow { stroke: var(--cp-border-strong); stroke-width: 3; fill: none; marker-end: url(#arrowHead); }
+    .svg-line-accent { stroke: var(--cp-accent); stroke-width: 3; fill: none; marker-end: url(#arrowHeadAccent); }
+    .svg-label { font: 700 15px "Segoe UI", Aptos, Calibri, -apple-system, BlinkMacSystemFont, sans-serif; fill: var(--cp-text); }
+    .svg-body { font: 12px Consolas, "Courier New", Courier, monospace; fill: var(--cp-text-muted); }
+
+    .legend-grid { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+
+    .legend-card {
+      padding: 1rem;
+      background: var(--cp-surface);
+      border: 1px solid var(--cp-border);
+      border-radius: 16px;
+      box-shadow: 0 8px 20px var(--cp-highlight);
+    }
+
+    .legend-card strong { display: block; font-size: 0.95rem; margin-bottom: 0.3rem; }
+    .legend-card span { color: var(--cp-text-muted); font-size: 0.92rem; }
+
+    .step-grid { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); }
+
+    .step {
+      padding: 1.1rem;
+      display: grid;
+      gap: 0.75rem;
+      background: var(--cp-surface);
+      border: 1px solid var(--cp-border);
+      border-radius: 16px;
+      box-shadow: 0 8px 20px var(--cp-highlight);
+    }
+
+    .step-number {
+      width: 2.2rem;
+      height: 2.2rem;
+      border-radius: 999px;
+      display: inline-grid;
+      place-items: center;
+      background: var(--cp-accent-soft);
+      color: var(--cp-accent);
+      border: 1px solid var(--cp-border);
+      font-weight: 800;
+      font-size: 0.95rem;
+    }
+
+    .step h3 { font-size: 1rem; margin: 0; }
+    .step p { margin: 0; color: var(--cp-text-muted); }
+
+    .note {
+      padding: 0.8rem;
+      border-radius: 10px;
+      background: var(--cp-surface-soft);
+      border: 1px solid var(--cp-border);
+      font-size: 0.9rem;
+      color: var(--cp-text-muted);
+    }
+
+    footer {
+      margin-top: 1rem;
+      padding: 1rem 0 0;
+      color: var(--cp-text-soft);
+      font-size: 0.9rem;
+    }
+
+    @media (max-width: 900px) {
+      .page { width: min(100vw, calc(100vw - 1rem)); }
+      .hero, .section { padding: 1rem; }
+    }
+
+    @media print {
+      .toc { position: static; }
+      body { background: var(--cp-surface); }
+      .hero, .section, .mini-card { box-shadow: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <header class="hero">
+      <div class="eyebrow">Deployment Appendix</div>
+      <h1>WCAG Analyzer Verified Resource Inventory</h1>
+      <p>
+        Companion document to <a href="WCAG_ANALYZER_SECURITY_ARCHITECTURE.html">WCAG Analyzer Security Architecture</a>.
+        This file lists the concrete Azure and Power Platform identifiers for the current deployment, together with the
+        per-file evidence base that every claim in both documents is sourced from. Reviewers can open each cited file
+        directly and verify the quoted property or line.
+      </p>
+      <div class="pill-row">
+        <span class="pill high">Audit-grade: every value is sourced from a named file in the solution or repo</span>
+        <span class="pill warn">Snapshot date: 2026-05-15</span>
+        <span class="pill">Solution inspected: WCAGAnalyzerUpdate 1.0.0.3 (latest 1.0.0.4)</span>
+        <span class="pill success">Tenant: Innovation</span>
+      </div>
+      <div class="summary-grid">
+        <div class="mini-card">
+          <strong>Azure footprint</strong>
+          <span>Subscription <code>IT Innovation AI Project</code>, RG <code>rg-innovation-01</code>, ACR <code>wcaganalyzer</code>, Container App <code>wcag-analyzer-app</code>.</span>
+        </div>
+        <div class="mini-card">
+          <strong>Power Platform footprint</strong>
+          <span>Custom connector <code>poc_wcag-20analyzer</code> (<code>15bc429c-...</code>), agent <code>crbee_WCAGReview</code>, bot App Reg <code>6bf5bcee-...</code>.</span>
+        </div>
+        <div class="mini-card">
+          <strong>Public endpoint</strong>
+          <span><code>https://wcag-analyzer-app.jollyflower-83892956.eastus2.azurecontainerapps.io/api/analyze</code>. Anonymous today.</span>
+        </div>
+        <div class="mini-card">
+          <strong>What this doc is not</strong>
+          <span>Not the security narrative or tier model. For architecture reasoning, identity, tiers, and hardening see <a href="WCAG_ANALYZER_SECURITY_ARCHITECTURE.html">the main security architecture document</a>.</span>
+        </div>
+      </div>
+    </header>
+
+    <nav class="toc" aria-label="Document navigation">
+      <a href="#inventory">Resource Inventory</a>
+      <a href="#diagram">Architecture Diagram</a>
+      <a href="#flow">A-Z Request Flow</a>
+      <a href="#evidence">Evidence Base</a>
+    </nav>
+
+    <main class="section-stack">
+      <section id="inventory" class="section">
+        <div class="section-header">
+          <h2>Verified Resource Inventory</h2>
+          <p>
+            Concrete identifiers for the current deployment so security review can be tied to actual Azure and Power
+            Platform resources. Every row references the file or runtime artifact it was pulled from.
+          </p>
+        </div>
+
+        <div class="matrix-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Resource</th>
+                <th>Identifier (verified)</th>
+                <th>Source / notes</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Subscription</strong></td>
+                <td><code>IT Innovation AI Project</code> (<code>a8783d86-3868-4588-a9cd-f1894a99d9c7</code>)</td>
+                <td>Client subscription hosting the analyzer in the innovation tenant.</td>
+              </tr>
+              <tr>
+                <td><strong>Resource Group</strong></td>
+                <td><code>rg-innovation-01</code></td>
+                <td>All Azure resources for the analyzer live here.</td>
+              </tr>
+              <tr>
+                <td><strong>Container Registry</strong></td>
+                <td><code>wcaganalyzer</code> (ACR)</td>
+                <td>Image: <code>wcag-analyzer:phase1-2026-05-15-fix</code>. Pulled with admin credentials today; should switch to MI <code>AcrPull</code>.</td>
+              </tr>
+              <tr>
+                <td><strong>Container App</strong></td>
+                <td><code>wcag-analyzer-app</code></td>
+                <td>Public ingress on <code>jollyflower-83892956.eastus2.azurecontainerapps.io</code>. Anonymous Function endpoints. No managed identity declared in repo.</td>
+              </tr>
+              <tr>
+                <td><strong>Container App FQDN (POC)</strong></td>
+                <td><code>wcag-analyzer-app.jollyflower-83892956.eastus2.azurecontainerapps.io</code></td>
+                <td>Pinned in the connector OpenAPI <code>host</code> field.</td>
+              </tr>
+              <tr>
+                <td><strong>Custom connector (Dataverse Connector)</strong></td>
+                <td>Name <code>poc_wcag-20analyzer</code>; <code>connectorid</code> <code>15bc429c-0364-4a5d-a921-9b8fd9ae1db1</code>; display "WCAG Analyzer"; version 1.0.0</td>
+                <td><code>customizations.xml</code> &gt; <code>Connectors</code>. OpenAPI: <code>Connector/poc_wcag-20analyzer_openapidefinition.json</code>. No security definitions.</td>
+              </tr>
+              <tr>
+                <td><strong>Connection reference - analyzer</strong></td>
+                <td><code>crbee_WCAGReview.shared_wcag-20analyzer-5ff6e2676e4b554f31-5ff58fe1f756aa2972.19a2984b7ff2484b933caf3592482633</code></td>
+                <td><code>customizations.xml</code> &gt; <code>connectionreferences</code>. Bound to the AnalyzeDocument action with <code>mode: Invoker</code>.</td>
+              </tr>
+              <tr>
+                <td><strong>Connection reference - SharePoint Online</strong></td>
+                <td><code>crbee_WCAGReview.shared_sharepointonline.shared-sharepointonl-2011c90b-0f83-44fa-a3c4-33d736d78e94</code></td>
+                <td>Bundled, but not actively invoked by the analyze code path. Topic <code>CaptureFile_BQ7</code> reads <code>System.Activity.Attachments</code> from Teams instead.</td>
+              </tr>
+              <tr>
+                <td><strong>Copilot Studio agent</strong></td>
+                <td><code>crbee_WCAGReview</code>, display name "WCAG Review Assistant"</td>
+                <td>Channels: <code>MsTeams</code> + <code>Microsoft365Copilot</code>. <code>GenerativeActionsEnabled=true</code>, <code>contentModeration=Low</code>, <code>isFileAnalysisEnabled=true</code>, model hint <code>GPT5Chat</code>.</td>
+              </tr>
+              <tr>
+                <td><strong>Bot App Registration (Entra)</strong></td>
+                <td><code>applicationId=6bf5bcee-a024-4853-bca6-99316e866dd8</code>, <code>isAppAvailableInTenant=true</code></td>
+                <td><code>bots/crbee_WCAGReview/bot.xml</code> &gt; <code>synchronizationstatus.currentSynchronizationState.botRegistration</code>.</td>
+              </tr>
+              <tr>
+                <td><strong>Bot authentication mode</strong></td>
+                <td><code>authenticationmode=2</code> ("Integrated"), <code>authenticationtrigger=1</code> ("As needed")</td>
+                <td><code>bots/crbee_WCAGReview/bot.xml</code>. Confirmed by <code>lastPublishedDetails.authenticationMode: "Integrated"</code>.</td>
+              </tr>
+              <tr>
+                <td><strong>Solution package</strong></td>
+                <td><code>WCAGAnalyzerUpdate</code> v <code>1.0.0.4</code> (latest) / <code>1.0.0.3</code> (inspected)</td>
+                <td>Includes Gilead disclaimer in Greeting / ConversationStart / Capabilities / gpt.default; <code>publishOnImport=true</code>.</td>
+              </tr>
+              <tr>
+                <td><strong>Source repo</strong></td>
+                <td><code>github.com/SammyAbdelaziz/wcag_accessibility_analyzer</code></td>
+                <td><code>main</code> at <code>3990de4</code> at the time of this review.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="note">
+          <strong>Reading guide:</strong> every value in the "Identifier (verified)" column was read directly out of the
+          extracted solution package or the live Azure subscription. The "Source / notes" column points to the file or
+          property that contains it so you can re-verify without trusting this document.
+        </div>
+      </section>
+
+      <section id="diagram" class="section">
+        <div class="section-header">
+          <h2>Architecture Diagram</h2>
+          <p>
+            Copied from the main security architecture document for self-contained reference. Dashed frames mark trust
+            or execution boundaries that deserve special attention from a security reader.
+          </p>
+        </div>
+
+        <div class="diagram-shell">
+          <div class="diagram-card">
+            <svg viewBox="0 0 1280 780" role="img" aria-label="WCAG analyzer architecture diagram">
+              <defs>
+                <marker id="arrowHead" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto">
+                  <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--cp-border-strong)"></path>
+                </marker>
+                <marker id="arrowHeadAccent" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto">
+                  <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--cp-accent)"></path>
+                </marker>
+              </defs>
+
+              <text class="svg-title" x="36" y="42">Current runtime architecture</text>
+              <text class="svg-subtitle" x="36" y="68">Client ingress -> Azure Functions routing -> analyzer execution -> JSON or base64 response</text>
+
+              <rect class="svg-boundary" x="24" y="98" width="262" height="568"></rect>
+              <text class="svg-subtitle" x="40" y="126">External and orchestration zone</text>
+
+              <rect class="svg-box" x="44" y="150" width="222" height="104"></rect>
+              <text class="svg-label" x="62" y="184">Client callers</text>
+              <text class="svg-body" x="62" y="210">- Direct API caller</text>
+              <text class="svg-body" x="62" y="228">- Power Automate / connector</text>
+              <text class="svg-body" x="62" y="246">- Security reviewer / operator</text>
+
+              <rect class="svg-box-accent" x="44" y="284" width="222" height="136"></rect>
+              <text class="svg-label" x="62" y="318">Copilot Studio path</text>
+              <text class="svg-body" x="62" y="344">Custom connector</text>
+              <text class="svg-body" x="62" y="362">multipart/form-data upload</text>
+              <text class="svg-body" x="62" y="380">HTTPS -> /api/analyze</text>
+              <text class="svg-body" x="62" y="398">chunkTransfer enabled</text>
+
+              <rect class="svg-box-soft" x="44" y="450" width="222" height="176"></rect>
+              <text class="svg-label" x="62" y="484">Security relevance</text>
+              <text class="svg-body" x="62" y="510">Public ingress surface</text>
+              <text class="svg-body" x="62" y="528">Connector host pinned to</text>
+              <text class="svg-body" x="62" y="546">container app FQDN</text>
+              <text class="svg-body" x="62" y="574">Auth in code: anonymous</text>
+              <text class="svg-body" x="62" y="592">Gateway and network controls</text>
+              <text class="svg-body" x="62" y="610">must compensate</text>
+
+              <rect class="svg-boundary" x="324" y="98" width="598" height="568"></rect>
+              <text class="svg-subtitle" x="340" y="126">Trusted application container zone</text>
+
+              <rect class="svg-box" x="350" y="150" width="548" height="92"></rect>
+              <text class="svg-label" x="372" y="182">Azure Container App -> Azure Functions Python host</text>
+              <text class="svg-body" x="372" y="206">Base image: mcr.microsoft.com/azure-functions/python:4-python3.11</text>
+              <text class="svg-body" x="372" y="224">App Insights logging enabled; extension bundle 4.x; repo copied to /home/site/wwwroot</text>
+
+              <rect class="svg-box" x="350" y="270" width="260" height="162"></rect>
+              <text class="svg-label" x="372" y="302">HTTP routing and request intake</text>
+              <text class="svg-body" x="372" y="328">function_app.py</text>
+              <text class="svg-body" x="372" y="346">- /api/analyze</text>
+              <text class="svg-body" x="372" y="364">- /api/remediate</text>
+              <text class="svg-body" x="372" y="382">- req.files or raw-body fallback</text>
+              <text class="svg-body" x="372" y="400">- hard limit: 20 MB</text>
+              <text class="svg-body" x="372" y="418">- file type from name + content-type</text>
+
+              <rect class="svg-box" x="638" y="270" width="260" height="162"></rect>
+              <text class="svg-label" x="660" y="302">Analyzer factory and outputs</text>
+              <text class="svg-body" x="660" y="328">Lazy import per file type</text>
+              <text class="svg-body" x="660" y="346">DOCX / PPTX / HTML / PDF / XLSX</text>
+              <text class="svg-body" x="660" y="364">FactSheet JSON response</text>
+              <text class="svg-body" x="660" y="382">Confirmed + possible findings</text>
+              <text class="svg-body" x="660" y="400">Optional remediation result</text>
+              <text class="svg-body" x="660" y="418">Base64 file on /api/remediate</text>
+
+              <rect class="svg-box-soft" x="350" y="464" width="548" height="178"></rect>
+              <text class="svg-label" x="372" y="496">Analyzer and shared logic tier</text>
+              <text class="svg-body" x="372" y="522">DocxAnalyzer -> lxml + zipfile + ColorAnalyzer + SemanticFlowAnalyzer + FormAnalyzer</text>
+              <text class="svg-body" x="372" y="540">PptxAnalyzer -> lxml + zipfile + ThemeResolver + selective common helpers</text>
+              <text class="svg-body" x="372" y="558">HtmlAnalyzer -> html.parser + optional Playwright rendered diagnostics + common modules</text>
+              <text class="svg-body" x="372" y="576">PdfAnalyzer -> pikepdf only, no rendering or subprocess</text>
+              <text class="svg-body" x="372" y="594">XlsxAnalyzer -> openpyxl + selective common utilities</text>
+              <text class="svg-body" x="372" y="612">OcrAnalyzer -> LibreOffice -> pdf2image -> pytesseract -> Pillow</text>
+
+              <rect class="svg-boundary" x="950" y="98" width="304" height="568"></rect>
+              <text class="svg-subtitle" x="968" y="126">Adjacent execution boundary</text>
+
+              <rect class="svg-box-accent" x="974" y="150" width="256" height="162"></rect>
+              <text class="svg-label" x="996" y="182">Optional rendered and OCR branch</text>
+              <text class="svg-body" x="996" y="208">HTML rendered checks:</text>
+              <text class="svg-body" x="996" y="226">Playwright Chromium set_content()</text>
+              <text class="svg-body" x="996" y="244">DOCX/PPTX OCR:</text>
+              <text class="svg-body" x="996" y="262">subprocess -> LibreOffice</text>
+              <text class="svg-body" x="996" y="280">pdf2image + Tesseract OCR</text>
+              <text class="svg-body" x="996" y="298">Temp workspace under /tmp</text>
+
+              <rect class="svg-box" x="974" y="340" width="256" height="122"></rect>
+              <text class="svg-label" x="996" y="372">OS/runtime packages</text>
+              <text class="svg-body" x="996" y="398">libreoffice-writer</text>
+              <text class="svg-body" x="996" y="416">libreoffice-impress</text>
+              <text class="svg-body" x="996" y="434">tesseract-ocr + poppler-utils</text>
+
+              <rect class="svg-box-soft" x="974" y="488" width="256" height="138"></rect>
+              <text class="svg-label" x="996" y="520">Security watchpoints</text>
+              <text class="svg-body" x="996" y="546">Untrusted content reaches browser</text>
+              <text class="svg-body" x="996" y="564">and document-conversion tools</text>
+              <text class="svg-body" x="996" y="582">Sandboxing, egress, patching,</text>
+              <text class="svg-body" x="996" y="600">resource limits are critical</text>
+
+              <path class="svg-arrow" d="M 266 351 L 334 351"></path>
+              <path class="svg-arrow" d="M 610 351 L 638 351"></path>
+              <path class="svg-arrow" d="M 898 351 L 950 351"></path>
+              <path class="svg-line-accent" d="M 768 432 L 768 464"></path>
+              <path class="svg-line-accent" d="M 1040 312 L 1040 340"></path>
+              <path class="svg-line-accent" d="M 1040 462 L 1040 488"></path>
+            </svg>
+          </div>
+
+          <div class="legend-grid">
+            <div class="legend-card">
+              <strong>Boundary 1: Public ingress</strong>
+              <span>Direct API traffic and Copilot Studio traffic arrive over HTTPS at the container app FQDN.</span>
+            </div>
+            <div class="legend-card">
+              <strong>Boundary 2: Parser tier</strong>
+              <span>Untrusted files are parsed in-process by XML, PDF, HTML, and workbook libraries.</span>
+            </div>
+            <div class="legend-card">
+              <strong>Boundary 3: External execution</strong>
+              <span>LibreOffice, Poppler, Tesseract, and optional Chromium rendering increase execution risk.</span>
+            </div>
+            <div class="legend-card">
+              <strong>Boundary 4: Response egress</strong>
+              <span>Results leave as JSON or base64-encoded remediated content and may contain extracted evidence text.</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="flow" class="section">
+        <div class="section-header">
+          <h2>A-Z Request Flow</h2>
+          <p>
+            Concrete request progression from caller to response, with the security reason each step matters. Moved here
+            from the main document so the architecture narrative stays focused on tiers, identity, and hardening.
+          </p>
+        </div>
+
+        <div class="step-grid">
+          <article class="step">
+            <span class="step-number">01</span>
+            <h3>Client sends a file</h3>
+            <p>The service accepts multipart uploads through <code>req.files</code>, with a raw-body fallback if multipart parsing fails or is absent.</p>
+            <div class="note"><strong>Security relevance:</strong> raw-body fallback broadens input handling and should be reviewed alongside gateway constraints.</div>
+          </article>
+
+          <article class="step">
+            <span class="step-number">02</span>
+            <h3>Azure Functions HTTP trigger receives the request</h3>
+            <p>The application is declared with <code>http_auth_level=AuthLevel.ANONYMOUS</code> and exposes <code>/api/analyze</code> and <code>/api/remediate</code>.</p>
+            <div class="note"><strong>Security relevance:</strong> code-level auth is open; security must rely on ingress, identity brokering, network restriction, or API gateway controls.</div>
+          </article>
+
+          <article class="step">
+            <span class="step-number">03</span>
+            <h3>File size is checked</h3>
+            <p><code>MAX_FILE_SIZE</code> is hardcoded to 20 MB in the function entrypoint before analyzer execution proceeds.</p>
+            <div class="note"><strong>Security relevance:</strong> this caps obvious abuse, but CPU-heavy parsers still need request timeout, concurrency, and memory guardrails.</div>
+          </article>
+
+          <article class="step">
+            <span class="step-number">04</span>
+            <h3>File type is detected</h3>
+            <p>The current code snapshot determines type from filename extension first, then content type. Supported analysis types are DOCX, PPTX, PDF, XLSX, and HTML.</p>
+            <div class="note"><strong>Security relevance:</strong> no byte-signature sniffing is visible in the current workspace snapshot, so extension or MIME spoofing remains a design point to review.</div>
+          </article>
+
+          <article class="step">
+            <span class="step-number">05</span>
+            <h3>Lazy analyzer loading occurs</h3>
+            <p>The service imports only the analyzer needed for the detected file type, reducing cold-start dependency cost and narrowing execution to the selected parser path.</p>
+            <div class="note"><strong>Security relevance:</strong> the active attack surface is per-request rather than the full union of parsers, but each parser path still handles untrusted content.</div>
+          </article>
+
+          <article class="step">
+            <span class="step-number">06</span>
+            <h3>Layer 1 parsing builds a FactSheet</h3>
+            <p>Each analyzer extracts structural facts, document metadata, images, tables, links, and findings, then produces a FactSheet object serialized to JSON.</p>
+            <div class="note"><strong>Security relevance:</strong> extracted evidence can echo document content back to the caller, so data classification and downstream handling matter.</div>
+          </article>
+
+          <article class="step">
+            <span class="step-number">07</span>
+            <h3>Optional shared modules enrich findings</h3>
+            <p>DOCX and HTML use shared color, semantic-flow, and form analyzers; PPTX and XLSX selectively reuse sensory and non-text contrast helpers.</p>
+            <div class="note"><strong>Security relevance:</strong> shared modules reduce duplicated logic but centralize rule behavior; a defect here can affect multiple formats simultaneously.</div>
+          </article>
+
+          <article class="step">
+            <span class="step-number">08</span>
+            <h3>Optional OCR or rendered diagnostics may run</h3>
+            <p>DOCX and PPTX can enter the OCR branch through LibreOffice conversion, Poppler rendering, and Tesseract OCR. HTML can enter a browser-rendered branch through Playwright if available and not disabled.</p>
+            <div class="note"><strong>Security relevance:</strong> this is the highest-risk execution tier because untrusted content reaches subprocesses and a headless browser runtime.</div>
+          </article>
+
+          <article class="step">
+            <span class="step-number">09</span>
+            <h3>Response is emitted</h3>
+            <p><code>/api/analyze</code> returns JSON. <code>/api/remediate</code> returns JSON plus a base64-encoded modified file when remediation succeeds.</p>
+            <div class="note"><strong>Security relevance:</strong> remediation expands the egress surface and may return modified copies of client documents; transport, retention, and caller authorization all matter.</div>
+          </article>
+
+          <article class="step">
+            <span class="step-number">10</span>
+            <h3>Telemetry and operations observe execution</h3>
+            <p>Application Insights sampling is enabled in <code>host.json</code>, with request types excluded from sampling logic.</p>
+            <div class="note"><strong>Security relevance:</strong> logging strategy should be checked to ensure filenames, evidence text, and exception payloads do not leak sensitive content.</div>
+          </article>
+        </div>
+
+        <div class="callout">
+          <strong>Current-state drift worth noting</strong>
+          <p>
+            The current workspace snapshot shows a few design mismatches a security reader should be aware of: Docker sets
+            <code>WCAG_MAX_FILE_SIZE_MB=20</code> but the function uses a hardcoded constant; custom connector and instruction
+            content describe OCR modes for PDFs while the visible runtime only invokes <code>OcrAnalyzer</code> for DOCX and PPTX;
+            and <code>python-docx</code> plus <code>python-pptx</code> are present in requirements but are not imported in the current
+            <code>wcag/</code> execution path.
+          </p>
+        </div>
+      </section>
+
+      <section id="evidence" class="section">
+        <div class="section-header">
+          <h2>Evidence Base</h2>
+          <p>
+            Every identity, auth, and runtime claim in the main security architecture document and in this appendix is
+            sourced from one of the files below. Reviewers can open the file directly and verify the cited line / property.
+          </p>
+        </div>
+
+        <div class="evidence-list">
+          <div class="evidence-item">
+            <strong><code>function_app.py</code></strong>
+            <span>Line 27: <code>app = func.FunctionApp(http_auth_level=func.AuthLevel.ANONYMOUS)</code>. Lines 152 + 218: <code>@app.route(route="analyze", methods=["POST"])</code> and <code>@app.route(route="remediate", methods=["POST"])</code>. Line 29: <code>MAX_FILE_SIZE = 20 * 1024 * 1024</code>.</span>
+          </div>
+          <div class="evidence-item">
+            <strong><code>Dockerfile</code></strong>
+            <span>Base image <code>mcr.microsoft.com/azure-functions/python:4-python3.11</code>; apt-installs <code>libreoffice-writer</code>, <code>libreoffice-impress</code>, <code>tesseract-ocr</code>, <code>tesseract-ocr-eng</code>, <code>poppler-utils</code>; <code>ENV HOME=/tmp</code>; <code>WCAG_MAX_FILE_SIZE_MB=20</code> (not consumed by code).</span>
+          </div>
+          <div class="evidence-item">
+            <strong><code>host.json</code></strong>
+            <span>App Insights sampling enabled; <code>excludedTypes: "Request"</code>; extension bundle <code>[4.*, 5.0.0)</code>.</span>
+          </div>
+          <div class="evidence-item">
+            <strong><code>tmp/WCAGAnalyzerUpdate_1_0_0_3/Connector/poc_wcag-20analyzer_openapidefinition.json</code></strong>
+            <span><code>host: wcag-analyzer-app.jollyflower-83892956.eastus2.azurecontainerapps.io</code>; <code>basePath: /api</code>; only <code>POST /analyze</code> declared; <code>"security": []</code>; <code>"securityDefinitions": {}</code>; <code>x-ms-capabilities.chunkTransfer=true</code>; <code>includeOCR</code> query parameter with values <code>auto / true / false</code>.</span>
+          </div>
+          <div class="evidence-item">
+            <strong><code>tmp/WCAGAnalyzerUpdate_1_0_0_3/Connector/poc_wcag-20analyzer_connectionparameters.json</code></strong>
+            <span>Empty object <code>{}</code>. Confirms no connection parameters / no auth configuration on the connector.</span>
+          </div>
+          <div class="evidence-item">
+            <strong><code>tmp/WCAGAnalyzerUpdate_1_0_0_3/Connector/poc_wcag-20analyzer_policytemplateinstances.json</code></strong>
+            <span>Empty array <code>[]</code>. Confirms no policy templates (no rate limit, no header injection, no static value, no AAD policy) applied to the connector.</span>
+          </div>
+          <div class="evidence-item">
+            <strong><code>tmp/WCAGAnalyzerUpdate_1_0_0_3/bots/crbee_WCAGReview/bot.xml</code></strong>
+            <span><code>&lt;authenticationmode&gt;2&lt;/authenticationmode&gt;</code> (Integrated / Authenticate with Microsoft); <code>&lt;authenticationtrigger&gt;1&lt;/authenticationtrigger&gt;</code> (As needed). <code>synchronizationstatus</code> shows <code>applicationId=6bf5bcee-a024-4853-bca6-99316e866dd8</code>, <code>isAppAvailableInTenant=true</code>, <code>lastPublishedDetails.authenticationMode="Integrated"</code>, channels MsTeams + Microsoft365Copilot.</span>
+          </div>
+          <div class="evidence-item">
+            <strong><code>tmp/WCAGAnalyzerUpdate_1_0_0_3/bots/crbee_WCAGReview/configuration.json</code></strong>
+            <span><code>GenerativeActionsEnabled=true</code>, <code>useModelKnowledge=true</code>, <code>isFileAnalysisEnabled=true</code>, <code>isSemanticSearchEnabled=false</code>, <code>contentModeration="Low"</code>, <code>optInUseLatestModels=false</code>, <code>publishOnImport=true</code>.</span>
+          </div>
+          <div class="evidence-item">
+            <strong><code>tmp/WCAGAnalyzerUpdate_1_0_0_3/botcomponents/crbee_WCAGReview.gpt.default/data</code></strong>
+            <span><code>modelNameHint: GPT5Chat</code>; <code>gptCapabilities.webBrowsing=false</code>, <code>codeInterpreter=false</code>. Explicit privacy disclaimer: "Do not ask the user to share or upload personal, confidential, or regulated information". Explicit scope rule: "Do not imply that the assistant can edit, remediate, or return a fixed file."</span>
+          </div>
+          <div class="evidence-item">
+            <strong><code>tmp/WCAGAnalyzerUpdate_1_0_0_3/botcomponents/crbee_WCAGReview.action.WCAGAnalyzer-Analyzedocument/data</code></strong>
+            <span><code>kind: TaskDialog</code>; input from <code>Global.UploadedFile.Content</code>; <code>action.kind: InvokeConnectorTaskAction</code>; <code>operationId: AnalyzeDocument</code>; <code>connectionProperties.mode: Invoker</code>; output property list matches connector <code>AnalysisResponse</code>.</span>
+          </div>
+          <div class="evidence-item">
+            <strong><code>tmp/WCAGAnalyzerUpdate_1_0_0_3/botcomponents/crbee_WCAGReview.topic.CaptureFile_BQ7/data</code></strong>
+            <span>Reads <code>System.Activity.Attachments</code> from the Teams / Copilot message and stores into <code>Global.UploadedFile</code>. No SharePoint API call in this code path.</span>
+          </div>
+          <div class="evidence-item">
+            <strong><code>tmp/WCAGAnalyzerUpdate_1_0_0_3/customizations.xml</code></strong>
+            <span>Declares <code>Connector poc_wcag-20analyzer</code> with <code>connectorid=15bc429c-0364-4a5d-a921-9b8fd9ae1db1</code>; declares both <code>shared_sharepointonline</code> and <code>shared_wcag-20analyzer-...</code> connection references.</span>
+          </div>
+          <div class="evidence-item">
+            <strong><code>tmp/WCAGAnalyzerUpdate_1_0_0_3/Assets/botcomponent_connectionreferenceset.xml</code></strong>
+            <span>Confirms Analyze action -&gt; analyzer connection reference, and CaptureFile_BQ7 topic -&gt; SharePoint Online connection reference.</span>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      Companion to <a href="WCAG_ANALYZER_SECURITY_ARCHITECTURE.html">WCAG Analyzer Security Architecture</a>. Snapshot taken 2026-05-15 against solution <code>WCAGAnalyzerUpdate 1.0.0.3</code> (latest 1.0.0.4) and repo <code>main @ 3990de4</code>.
+    </footer>
+  </div>
+</body>
+</html>

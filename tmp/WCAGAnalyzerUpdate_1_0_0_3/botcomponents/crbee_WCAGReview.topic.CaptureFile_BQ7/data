@@ -1,0 +1,23 @@
+kind: AdaptiveDialog
+beginDialog:
+  kind: OnActivity
+  id: main
+  type: Message
+  actions:
+    - kind: ConditionGroup
+      id: conditionGroup_pQYYcv
+      conditions:
+        - id: conditionItem_oifZTu
+          condition: =!IsEmpty(System.Activity.Attachments)
+          actions:
+            - kind: SetVariable
+              id: setVariable_UdD5EM
+              variable: Global.UploadedFile
+              value: =First(System.Activity.Attachments)
+
+            - kind: SendActivity
+              id: sendActivity_fHicER
+              activity: Got it — saved the file in this conversation and I can perform the Review now and Remediation after. You can also ask me about the file
+
+inputType: {}
+outputType: {}

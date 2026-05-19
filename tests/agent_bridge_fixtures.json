@@ -1,0 +1,14 @@
+{
+  "_comment": "Curated fixtures for the live_agent bridge suite. Keep this list small — each entry hits the live agent and is billed. Add docx/pptx/pdf/xlsx entries once Phase 2 has confirmed file upload works.",
+  "fixtures": [
+    {
+      "id": "html_missing_basics",
+      "path": "tests/fixtures/html/missing_basics.html",
+      "analyzer": "html",
+      "prompt": "Please analyze this HTML for WCAG 2.2 AA issues.",
+      "count_tolerance": 2,
+      "require_verdict_match": false
+    }
+  ]
+}
+

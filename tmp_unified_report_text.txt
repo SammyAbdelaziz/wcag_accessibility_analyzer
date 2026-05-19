@@ -1,0 +1,66 @@
+WCAG Analyzer Capabilities and Process
+Unified current-state report based on code, tests, and architecture as of 2026-05-11.
+Version: Unified Rewrite | Date: 2026-05-11 | Scope: Analysis + operations + limitations + execution model
+Executive Summary
+The analyzer is now an expanded, production-capable accessibility analysis engine with five supported analysis formats (DOCX, PPTX, HTML, PDF, XLSX), deterministic evidence-first findings, and a large regression suite. It is strongest where checks are structural and machine-verifiable.
+Use confirmed findings as fix-this issues when backed by direct XML/DOM evidence or deterministic calculation.
+Use possible findings as review-first signals when logic is heuristic or intent-sensitive.
+Use re-analysis after remediation as the primary closure loop.
+Use Office Accessibility Checker as a comparison aid, not as the source of truth for backend behavior.
+Current State Snapshot
+End-to-End Process
+The current platform routes accessibility analysis through Copilot Studio orchestration and a Python backend deployed in Azure Container Apps. The service produces structured JSON findings with evidence, confidence tier, and remediation references.
+User submits a file through the agent or API path.
+Orchestration routes request to the analyze endpoint.
+Backend detects file type and loads only the required analyzer.
+Analyzer evaluates rules and emits confirmed/possible findings with traceable evidence.
+Response returns to the agent flow for explanation, triage, and optional remediation workflow.
+How the Analyzer Works
+The analyzer is evidence-driven. It inspects underlying package and structure layers (OOXML, HTML DOM, PDF/XLSX object structures) and applies deterministic rule logic where possible. It does not claim full semantic judgment for content meaning, user intent, or all runtime interaction edge cases.
+Current Capability Profile
+Capability has materially expanded from the original Office-only profile. Analysis now spans five formats, while remediation remains intentionally constrained to DOCX/PPTX to preserve deterministic fix quality.
+Criteria Coverage Overview
+Coverage framing used for executive communication: 45/86 of total WCAG 2.2 criteria (A+AA+AAA), 45/56 of WCAG 2.2 A/AA, and 45/51 of practical A/AA when excluding time-based media criteria.
+How Good It Is Today
+Current quality confidence is grounded in executable evidence rather than claims. The regression suite reports 435 passing tests with zero failures in the latest run, and production routing accepts all five supported analysis formats.
+High confidence: structural and metadata checks with deterministic evidence.
+Medium confidence: heuristic checks where context and human intent matter.
+Operational best practice: auto-prioritize confirmed findings and queue possible findings for review.
+Why Some Things Are Still Out of Reach
+The analyzer is not a full browser/runtime simulation platform. Some accessibility issues require rendered-state evaluation, dynamic interaction replay, media interpretation, or human semantic judgment. Those are outside the core deterministic script path by design.
+What the Analyzer Does Not Do Well
+It does not guarantee semantic quality of existing alt text; it primarily checks presence, structure, and obvious quality boundaries.
+It does not replace full screen-reader journey testing for complex interactive web applications.
+It does not provide complete runtime interaction simulation across all dynamic states by default.
+It does not claim complete automation for context-heavy or subjective accessibility judgments.
+Deployment and Security Model
+The recommended model is customer-owned deployment in Azure Container Apps with secure orchestration and logging. This preserves data control while enabling scalable API-first accessibility analysis.
+Copilot Studio and/or Power Automate orchestrates request flow.
+Containerized Python backend performs analysis/remediation logic.
+Identity, secrets, and telemetry should follow enterprise baseline controls (Entra ID, Key Vault, Log Analytics).
+Cost Model and Design Decisions
+Analysis should remain free at the script level. Core checks are implemented with local parsing and deterministic rule logic without mandatory paid per-document APIs. The customer covers infrastructure runtime costs for container hosting.
+Why Certain Features Were Deferred
+Deep browser journey simulation is engineering-heavy and high maintenance.
+Cloud-heavy semantic interpretation can add variable per-request cost.
+Always-on visual diff/render infrastructure raises operational complexity.
+Some checks are still human-judgment dominant and low ROI for full automation today.
+Comparison with Microsoft Office Accessibility Checker
+There is meaningful overlap, but the tools serve different purposes. Microsoft Office Accessibility Checker is excellent for in-editor author guidance. This analyzer is stronger as an API-first engine for orchestration, evidence capture, batch analysis, and remediation workflow tracking.
+Office checker: authoring-time guidance in Word/PowerPoint/Excel.
+This analyzer: backend-scale, structured findings, confidence-aware triage.
+Recommended approach: use both where appropriate, with regression-backed analyzer behavior as backend source of truth.
+Recommended Operating Model
+Treat confirmed findings as primary remediation queue.
+Treat possible findings as manual-review queue.
+Re-run analyzer after remediation and track closure by remediation ID.
+Expand rules selectively based on customer-critical gaps and ROI.
+Next Refinement Priorities
+Expand remediation support beyond DOCX/PPTX when deterministic safety is proven.
+Continue targeted rule additions for high-impact missing criteria.
+Improve confidence calibration and reporting for heuristic findings.
+Add advanced runtime/browser checks only where business value justifies complexity and cost.
+Closing Assessment
+The analyzer is now in a materially stronger state than the original baseline: broader format support, larger rule surface, stronger regression evidence, and a practical production operating model. It should be positioned as a credible, evidence-first analyzer that prioritizes deterministic value and honest boundaries.
+Prepared By: AI Engineering Team
+Report Date: 2026-05-11

@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WCAG Analyzer — Architecture Brief</title>
+    <script src="https://cdn.jsdelivr.net/npm/mermaid/dist/mermaid.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            line-height: 1.6;
+            color: #333;
+            background: #f8f9fa;
+        }
+        .container {
+            max-width: 900px;
+            margin: 0 auto;
+            padding: 40px 30px;
+            background: white;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+        }
+        header {
+            border-bottom: 3px solid #1F3A5F;
+            padding-bottom: 20px;
+            margin-bottom: 30px;
+        }
+        h1 {
+            color: #1F3A5F;
+            font-size: 28px;
+            margin-bottom: 5px;
+        }
+        .subtitle {
+            color: #666;
+            font-size: 14px;
+            font-style: italic;
+        }
+        h2 {
+            color: #2E86AB;
+            font-size: 18px;
+            margin-top: 30px;
+            margin-bottom: 12px;
+            border-left: 4px solid #2E86AB;
+            padding-left: 12px;
+        }
+        h3 {
+            color: #444;
+            font-size: 14px;
+            font-weight: 600;
+            margin-top: 15px;
+            margin-bottom: 8px;
+        }
+        p {
+            margin-bottom: 10px;
+            color: #555;
+            font-size: 13.5px;
+        }
+        ul, ol {
+            margin-left: 20px;
+            margin-bottom: 15px;
+            font-size: 13.5px;
+        }
+        li {
+            margin-bottom: 6px;
+            color: #555;
+        }
+        .architecture-diagram {
+            background: #f0f4f8;
+            border: 1px solid #ddd;
+            border-radius: 6px;
+            padding: 20px;
+            margin: 25px 0;
+            overflow-x: auto;
+        }
+        .mermaid {
+            display: flex;
+            justify-content: center;
+        }
+        .callout {
+            background: #EAF4FB;
+            border-left: 4px solid #1F3A5F;
+            padding: 15px;
+            margin: 20px 0;
+            border-radius: 4px;
+            font-size: 13px;
+            line-height: 1.5;
+        }
+        .callout strong {
+            color: #1F3A5F;
+        }
+        .decision-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 15px 0;
+            font-size: 13px;
+        }
+        .decision-table th {
+            background: #1F3A5F;
+            color: white;
+            padding: 10px;
+            text-align: left;
+            font-weight: 600;
+        }
+        .decision-table td {
+            padding: 10px;
+            border-bottom: 1px solid #eee;
+        }
+        .decision-table tr:hover {
+            background: #f9f9f9;
+        }
+        .pros {
+            background: #f0fdf4;
+            border-left: 4px solid #22c55e;
+            padding: 12px;
+            margin: 10px 0;
+            border-radius: 4px;
+            font-size: 13px;
+        }
+        .cons {
+            background: #fef2f2;
+            border-left: 4px solid #ef4444;
+            padding: 12px;
+            margin: 10px 0;
+            border-radius: 4px;
+            font-size: 13px;
+        }
+        .metric {
+            display: inline-block;
+            background: #f0f4f8;
+            padding: 8px 12px;
+            border-radius: 4px;
+            margin: 5px 5px 5px 0;
+            font-size: 12px;
+            font-weight: 500;
+            color: #1F3A5F;
+        }
+        code {
+            background: #f5f5f5;
+            padding: 2px 6px;
+            border-radius: 3px;
+            font-family: "Consolas", "Monaco", monospace;
+            font-size: 12px;
+            color: #c7254e;
+        }
+        .section-divider {
+            border-bottom: 1px solid #eee;
+            margin: 35px 0 25px 0;
+            padding-bottom: 0;
+        }
+        footer {
+            margin-top: 40px;
+            padding-top: 20px;
+            border-top: 1px solid #eee;
+            font-size: 12px;
+            color: #999;
+        }
+        @media print {
+            body {
+                background: white;
+            }
+            .container {
+                box-shadow: none;
+                padding: 0;
+            }
+        }
+    </style>
+</head>
+<body>
+<div class="container">
+    <header>
+        <h1>WCAG Analyzer — Architecture Brief</h1>
+        <p class="subtitle">Multi-format document accessibility checker with confidence-tier findings and Copilot Studio integration</p>
+    </header>
+
+    <h2>Executive Overview</h2>
+    <p>
+        The WCAG Analyzer is a deterministic, evidence-driven accessibility checker deployed as a containerized Azure Function. 
+        It analyzes five document formats (DOCX, PPTX, HTML, PDF, XLSX) using a three-layer analysis model and surfaces findings with auditable confidence tiers. 
+        Production-deployed on Azure Container Apps with smart OCR mode; integrates with Copilot Studio for user-facing accessibility audits.
+    </p>
+
+    <div class="architecture-diagram">
+        <div class="mermaid">
+            graph TB
+            A["📤 Client Upload<br/>DOCX, PPTX, HTML, PDF, XLSX"]
+            B["🔄 Copilot Studio<br/>or Power Automate"]
+            C["Container App<br/>Azure Container Apps"]
+            D["Layer 1<br/>Structural Analysis<br/>XML Parsing"]
+            E["Layer 2<br/>Rendering &amp; Contrast<br/>Text Metrics"]
+            F["Layer 3<br/>OCR Analysis<br/>LibreOffice + Tesseract<br/>Auto/Deep Modes"]
+            G["📊 FactSheet Model<br/>Confirmed + Possible<br/>Findings"]
+            H["📄 JSON Response<br/>Severity, Evidence,<br/>Remediation Steps"]
+            I["🎯 User Triage<br/>Fix Guidance"]
+            
+            A -->|multipart/form-data| B
+            B -->|POST /api/analyze| C
+            C --> D
+            D --> E
+            E --> F
+            F --> G
+            G --> H
+            H --> B
+            B --> I
+            
+            style A fill:#e8f4f8
+            style C fill:#1f3a5f,color:#fff
+            style D fill:#2e86ab,color:#fff
+            style E fill:#2e86ab,color:#fff
+            style F fill:#2e86ab,color:#fff
+            style G fill:#fef3c7
+            style H fill:#e8f4f8
+            style I fill:#dbeafe
+        </div>
+    </div>
+
+    <h2>Architecture Decisions & Justification</h2>
+
+    <h3>1. Stateless Containerized Design (Azure Container Apps)</h3>
+    <div class="pros"><strong>✓ Why:</strong> Minimal operational overhead. No state to persist, no database, no scaling complexity. Single command deploys the analyzer into an existing resource group.</div>
+    <p><strong>Tradeoff:</strong> Each request re-analyzes the document (no caching). Acceptable because analysis is fast (~2–3s for structural pass) and requests are typically infrequent per document.</p>
+
+    <h3>2. Three-Layer Analysis Pipeline</h3>
+    <table class="decision-table">
+        <thead>
+            <tr>
+                <th>Layer</th>
+                <th>Technique</th>
+                <th>Latency</th>
+                <th>Confidence</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr>
+                <td><strong>Layer 1: Structural</strong></td>
+                <td>XML parsing (lxml for DOCX, python-pptx for PPTX, BeautifulSoup for HTML)</td>
+                <td>~0.5s</td>
+                <td>Confirmed (98%+)</td>
+            </tr>
+            <tr>
+                <td><strong>Layer 2: Rendering</strong></td>
+                <td>Luminance calculation, text metrics, theme resolution</td>
+                <td>~1.5s</td>
+                <td>Confirmed (95%+)</td>
+            </tr>
+            <tr>
+                <td><strong>Layer 3: OCR</strong></td>
+                <td>LibreOffice headless + Tesseract (optional, auto-triggered)</td>
+                <td>~40s</td>
+                <td>Possible (65–80%)</td>
+            </tr>
+        </tbody>
+    </table>
+    <p><strong>Why this structure:</strong> Separates deterministic (Layer 1) from heuristic (Layer 3). Users see confirmed findings immediately; OCR is optional for edge cases (images-of-text).</p>
+
+    <h3>3. Confidence Tier Model (not pass/fail)</h3>
+    <div class="callout">
+        <strong>Design choice:</strong> Instead of binary pass/fail per criterion, each finding includes a confidence tier (Confirmed vs. Possible) 
+        with a one-sentence explanation of certainty. Downstream consumers (Copilot Studio, Power Automate, humans) can decide action based on confidence level.
+    </div>
+    <p><strong>Benefit:</strong> Reduces false-fix cycles. Confirmed findings are safe to apply; Possible findings require manual review before remediation.</p>
+
+    <h3>4. Smart OCR Mode (Auto/Deep/Off)</h3>
+    <p>Default mode: <code>includeOCR=auto</code></p>
+    <div class="pros"><strong>✓ User doesn't choose.</strong> API detects if document has visual content (images, charts) or already-suspected image-of-text findings, runs lightweight OCR on ~3 pages max. Fast path (2–3s) for typical docs; OCR only when likely useful.</div>
+    <p>
+        Explicit modes available:
+        <span class="metric">includeOCR=false</span> (never OCR, 2–3s)
+        <span class="metric">includeOCR=true</span> (always deep OCR, ~45s)
+    </p>
+
+    <h3>5. Multi-Format Support (not Office-only)</h3>
+    <p>DOCX, PPTX, HTML, PDF, XLSX — five analyzers, unified output model.</p>
+    <div class="pros"><strong>✓ Advantage over Microsoft Accessibility Checker:</strong> Applies same criteria to web content, spreadsheets, PDFs. Single endpoint for compliance teams auditing mixed-format deliverables.</div>
+    <div class="cons"><strong>⚠ Tradeoff:</strong> Wider scope means slower evolution. Microsoft focuses on Office, we cover five.</div>
+
+    <div class="section-divider"></div>
+
+    <h2>Coverage & Readiness</h2>
+    <div style="margin: 15px 0;">
+        <span class="metric">45 WCAG 2.1 criteria</span>
+        <span class="metric">52% overall</span>
+        <span class="metric">80% practical A/AA</span>
+        <span class="metric">435 regression tests</span>
+        <span class="metric">0 failures</span>
+    </div>
+
+    <h3>What's Included (High Confidence)</h3>
+    <ul>
+        <li><strong>1.1.1 Non-text content:</strong> Missing alt text, decorative images.</li>
+        <li><strong>1.3.1 Info and relationships:</strong> Heading hierarchy, table structure, list semantics.</li>
+        <li><strong>1.4.3 Contrast:</strong> Text-on-background luminance ratios.</li>
+        <li><strong>1.4.5 Images of text:</strong> OCR-backed detection (Layer 3).</li>
+        <li><strong>2.4.2 Page/slide title:</strong> Document titles present and non-generic.</li>
+        <li><strong>2.4.4 Link purpose:</strong> Generic link text detection.</li>
+        <li><strong>3.1.1 Language of page:</strong> Document language attribute set.</li>
+        <li>... and 37 more criteria across A, AA, AAA levels.</li>
+    </ul>
+
+    <h3>What's Out of Scope (Manual or Future)</h3>
+    <ul>
+        <li><strong>1.2.x (Video/Audio):</strong> No video/audio analysis (requires domain-specific tooling).</li>
+        <li><strong>2.1.1 Keyboard (HTML):</strong> Static HTML only; requires browser runtime for interactive elements.</li>
+        <li><strong>Remediation (HTML/PDF):</strong> Only DOCX/PPTX support auto-remediation. HTML/PDF require manual fixes.</li>
+    </ul>
+
+    <div class="section-divider"></div>
+
+    <h2>Integration & Deployment</h2>
+
+    <h3>Copilot Studio + Power Automate Flow</h3>
+    <ol>
+        <li>User uploads document via Copilot Studio agent chat.</li>
+        <li>Power Automate flow calls <code>POST /api/analyze</code> (Container App URL).</li>
+        <li>Analyzer returns JSON with findings.</li>
+        <li>Agent formats findings into readable message, user chooses to remediate or triage.</li>
+    </ol>
+
+    <h3>Deployment Topology</h3>
+    <ul>
+        <li><strong>Azure Container Registry (ACR):</strong> Stores image (acrwcag1965.azurecr.io).</li>
+        <li><strong>Container Apps:</strong> Runs image with 1 CPU, 2 GiB memory, auto-scale 1–3 replicas.</li>
+        <li><strong>No Functions plan:</strong> Container Apps is managed and cost-efficient for this workload.</li>
+        <li><strong>Public HTTPS ingress:</strong> No VNet, no private endpoints needed (no data residency constraints in current scope).</li>
+    </ul>
+
+    <h3>Current Environment (May 2026)</h3>
+    <ul>
+        <li>Image: <code>acrwcag1965.azurecr.io/wcag-analyzer:v20260511-htmlpdfxlsx</code></li>
+        <li>Container App: <code>ca-wcag-1965</code> (revision 4, healthy)</li>
+        <li>Tested: DOCX, PPTX, HTML, PDF, XLSX (5 formats, all passing)</li>
+    </ul>
+
+    <div class="section-divider"></div>
+
+    <h2>Risk & Confidence Assessment</h2>
+
+    <h3>Low Risk</h3>
+    <ul>
+        <li><strong>No external dependencies for core analysis:</strong> All libraries vendored in container.</li>
+        <li><strong>No ML/AI hallucination:</strong> Deterministic rule engine — findings are reproducible.</li>
+        <li><strong>Stateless:</strong> No data persistence, replay-safe, horizontally scalable.</li>
+    </ul>
+
+    <h3>Known Limitations</h3>
+    <ul>
+        <li><strong>OCR is slow:</strong> ~40s with default page limit. Mitigated by auto mode (skips unless likely useful).</li>
+        <li><strong>Static HTML analysis:</strong> SPA/interactive elements require browser rendering (future enhancement).</li>
+        <li><strong>Coverage gaps:</strong> 45/86 criteria; gaps are mostly high-complexity rules (video, keyboard, advanced semantics).</li>
+    </ul>
+
+    <div class="callout">
+        <strong>Confidence Verdict:</strong> This is a <strong>production-ready B+ solution</strong> for document accessibility triage. 
+        Suitable for Copilot Studio integration, compliance audits of office documents, and evidence-driven remediation workflows. 
+        Not a replacement for human review, but a significant triage accelerant.
+    </div>
+
+    <footer>
+        <p>WCAG Analyzer v1.0 | May 12, 2026 | Architecture Brief for Azure SME Review</p>
+    </footer>
+</div>
+
+<script>
+    mermaid.initialize({ startOnLoad: true, theme: 'default' });
+    mermaid.contentLoaded();
+</script>
+</body>
+</html>

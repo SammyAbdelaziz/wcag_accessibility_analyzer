@@ -1,0 +1,10 @@
+<botcomponent schemaname="crbee_WCAGReview.action.WCAGAnalyzer-Analyzedocument">
+  <componenttype>9</componenttype>
+  <iscustomizable>0</iscustomizable>
+  <name>WCAG Analyzer - Analyze document</name>
+  <parentbotid>
+    <schemaname>crbee_WCAGReview</schemaname>
+  </parentbotid>
+  <statecode>0</statecode>
+  <statuscode>1</statuscode>
+</botcomponent>

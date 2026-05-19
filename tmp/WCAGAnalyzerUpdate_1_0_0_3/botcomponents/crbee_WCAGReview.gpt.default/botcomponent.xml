@@ -1,0 +1,11 @@
+<botcomponent schemaname="crbee_WCAGReview.gpt.default">
+  <componenttype>15</componenttype>
+  <description>WCAG Review Assistant provides general accessibility guidance aligned with WCAG 2.2. It answers WCAG questions and analyzes uploaded DOCX, PPTX, PDF, XLSX, and HTML files for evidence-backed accessibility findings to support remediation and human review. It does not guarantee complete accuracy or replace secure internal support processes.</description>
+  <iscustomizable>0</iscustomizable>
+  <name>WCAG Review Assistant</name>
+  <parentbotid>
+    <schemaname>crbee_WCAGReview</schemaname>
+  </parentbotid>
+  <statecode>0</statecode>
+  <statuscode>1</statuscode>
+</botcomponent>

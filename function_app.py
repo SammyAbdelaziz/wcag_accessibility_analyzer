@@ -15,7 +15,7 @@ import azure.functions as func
 import json
 import base64
 import logging
-from typing import Optional
+from typing import Optional, Tuple
 
 # Lazy imports: heavy analyzer/remediator modules (lxml, pikepdf, openpyxl,
 # python-pptx, python-docx, pytesseract, pdf2image, etc.) are imported inside
@@ -27,6 +27,10 @@ from wcag.models import FactSheet, RemediationResult
 app = func.FunctionApp(http_auth_level=func.AuthLevel.ANONYMOUS)
 
 MAX_FILE_SIZE = 20 * 1024 * 1024  # 20 MB
+
+# OCR tuning for "auto" vs "deep" paths
+OCR_MAX_PAGES_DEEP = 20
+OCR_MAX_PAGES_AUTO = 3
 
 
 def _build_analyzer(file_type: str, file_bytes: bytes, filename: str):
@@ -82,6 +86,98 @@ def _get_file_from_request(req: func.HttpRequest):
     return body, filename, None
 
 
+# Magic bytes that uniquely identify each supported container format.
+# OOXML (docx/pptx/xlsx) are all zip files and share the PK signature.
+_MAGIC_ZIP = b"PK\x03\x04"
+_MAGIC_PDF = b"%PDF"
+
+
+def _format_matches_extension(file_type: str, file_bytes: bytes) -> bool:
+    """Return True when the file's leading bytes match the format implied by
+    ``file_type``. Used as a defensive sniff so a request that claims a
+    ``.docx`` extension cannot smuggle a PDF / HTML / arbitrary blob into an
+    analyzer that will trust the extension.
+
+    HTML is permissive on purpose: real-world HTML can start with a BOM,
+    whitespace, a doctype, or even a leading script tag.
+    """
+    if not file_bytes:
+        return False
+    head = file_bytes[:512]
+    if file_type in ("docx", "pptx", "xlsx"):
+        return head.startswith(_MAGIC_ZIP)
+    if file_type == "pdf":
+        return head.startswith(_MAGIC_PDF)
+    if file_type == "html":
+        # Strip leading BOM / whitespace and accept any text-looking start.
+        stripped = head.lstrip(b"\xef\xbb\xbf").lstrip()
+        return bool(stripped) and stripped[:1] in (b"<", b"&") or stripped[:5].lower().startswith(b"<!doc")
+    return True
+
+
+def _normalize_ocr_mode(raw_value: Optional[str]) -> str:
+    """
+    Normalize OCR mode input.
+    Supported values:
+      - auto  : smart middle-ground, run lightweight OCR only when likely useful
+      - true  : always run deep OCR
+      - false : skip OCR entirely
+
+    Backward-compatible aliases:
+      true aliases  -> "1", "yes", "on"
+      false aliases -> "0", "no", "off"
+    """
+    value = (raw_value or 'auto').strip().lower()
+    if value in ('true', '1', 'yes', 'on'):
+        return 'true'
+    if value in ('false', '0', 'no', 'off'):
+        return 'false'
+    if value == 'auto':
+        return 'auto'
+    logging.warning("Unknown includeOCR value '%s'; falling back to 'auto'.", value)
+    return 'auto'
+
+
+def _has_possible_criterion(fact_sheet: FactSheet, criterion_id: str) -> bool:
+    return any(
+        f.criterion_id.split(';')[0].strip() == criterion_id
+        for f in fact_sheet.possible_findings
+    )
+
+
+def _image_risk_score(file_type: str, fact_sheet: FactSheet) -> int:
+    """Estimate visual/text-in-image risk from Layer 1 structural facts."""
+    if file_type == 'docx':
+        return len(fact_sheet.images or [])
+
+    # PPTX: count image/chart shapes as likely visual content carriers.
+    score = 0
+    for slide in (fact_sheet.slides or []):
+        for shape in slide:
+            if shape.shape_type in ('image', 'chart'):
+                score += 1
+    return score
+
+
+def _should_run_auto_ocr(file_type: str, fact_sheet: FactSheet) -> Tuple[bool, str]:
+    """
+    Smart OCR trigger for in-between mode.
+    Runs lightweight OCR only when there is a meaningful chance of OCR-only value.
+    """
+    if file_type not in ('pptx', 'docx'):
+        return False, 'non-office-format'
+
+    # Strongest signal: Layer 1 already suspects image-of-text.
+    if _has_possible_criterion(fact_sheet, '1.4.5'):
+        return True, 'possible-1.4.5-present'
+
+    risk_score = _image_risk_score(file_type, fact_sheet)
+    if risk_score >= 3:
+        return True, f'visual-density-score-{risk_score}'
+
+    return False, f'low-visual-density-score-{risk_score}'
+
+
 @app.route(route="analyze", methods=["POST"])
 def analyze(req: func.HttpRequest) -> func.HttpResponse:
     """
@@ -99,7 +195,7 @@ def analyze(req: func.HttpRequest) -> func.HttpResponse:
         )
 
     content_type = req.headers.get('Content-Type', '')
-    file_type = detect_type(filename, content_type)
+    file_type = detect_type(filename, content_type, file_bytes)
 
     if file_type not in ('pptx', 'docx', 'html', 'pdf', 'xlsx'):
         return func.HttpResponse(
@@ -107,15 +203,48 @@ def analyze(req: func.HttpRequest) -> func.HttpResponse:
             status_code=415, mimetype='application/json'
         )
 
+    # Defense: ensure the uploaded body actually matches the format the
+    # filename / content-type claims. Mismatches indicate either client error
+    # or a deliberate attempt to route hostile bytes to the wrong analyzer.
+    if not _format_matches_extension(file_type, file_bytes):
+        return func.HttpResponse(
+            json.dumps({
+                "error": (
+                    f"File content does not match the declared type '{file_type}'. "
+                    "Refusing to analyze."
+                )
+            }),
+            status_code=415, mimetype='application/json'
+        )
+
     try:
         analyzer = _build_analyzer(file_type, file_bytes, filename)
         fact_sheet: FactSheet = analyzer.analyze()
 
-        # Layer 3: OCR analysis — silently skipped if LibreOffice/Tesseract absent
+        # Layer 3: OCR analysis modes via includeOCR query parameter:
+        #   auto  (default): run lightweight OCR only when likely useful
+        #   true           : always run deep OCR
+        #   false          : never run OCR
+        ocr_mode = _normalize_ocr_mode(req.params.get('includeOCR', 'auto'))
+        run_ocr = False
+        ocr_max_pages = OCR_MAX_PAGES_DEEP
+
         if file_type in ('pptx', 'docx'):
+            if ocr_mode == 'true':
+                run_ocr = True
+                ocr_max_pages = OCR_MAX_PAGES_DEEP
+            elif ocr_mode == 'auto':
+                run_ocr, reason = _should_run_auto_ocr(file_type, fact_sheet)
+                if run_ocr:
+                    ocr_max_pages = OCR_MAX_PAGES_AUTO
+                    logging.info("OCR auto enabled for %s (%s)", filename, reason)
+                else:
+                    logging.info("OCR auto skipped for %s (%s)", filename, reason)
+
+        if run_ocr:
             from wcag.analyzers.ocr_analyzer import OcrAnalyzer
             ocr = OcrAnalyzer(file_bytes, filename, fact_sheet)
-            ocr.run()
+            ocr.run(max_pages=ocr_max_pages)
 
         return func.HttpResponse(
             json.dumps(fact_sheet.to_dict(), indent=2),
@@ -194,6 +323,18 @@ def remediate(req: func.HttpRequest) -> func.HttpResponse:
     if file_type not in ('pptx', 'docx'):
         return func.HttpResponse(
             json.dumps({"error": f"Unsupported file type: '{filename}'"}),
+            status_code=415, mimetype='application/json'
+        )
+
+    # Defense: ensure body matches the declared format (see _format_matches_extension).
+    if not _format_matches_extension(file_type, file_bytes):
+        return func.HttpResponse(
+            json.dumps({
+                "error": (
+                    f"File content does not match the declared type '{file_type}'. "
+                    "Refusing to remediate."
+                )
+            }),
             status_code=415, mimetype='application/json'
         )
 

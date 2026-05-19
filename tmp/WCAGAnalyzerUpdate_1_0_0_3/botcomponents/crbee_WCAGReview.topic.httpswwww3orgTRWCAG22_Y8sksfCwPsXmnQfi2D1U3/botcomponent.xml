@@ -1,0 +1,11 @@
+<botcomponent schemaname="crbee_WCAGReview.topic.httpswwww3orgTRWCAG22_Y8sksfCwPsXmnQfi2D1U3">
+  <componenttype>16</componenttype>
+  <description>Official W3C WCAG 2.2 specification. Use this to answer questions about specific accessibility criteria, success criteria levels (A, AA, AAA), techniques, and conformance requirements.</description>
+  <iscustomizable>0</iscustomizable>
+  <name>https://www.w3.org/TR/WCAG22/</name>
+  <parentbotid>
+    <schemaname>crbee_WCAGReview</schemaname>
+  </parentbotid>
+  <statecode>0</statecode>
+  <statuscode>1</statuscode>
+</botcomponent>

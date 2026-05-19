@@ -1,0 +1,40 @@
+kind: TaskDialog
+inputs:
+  - kind: ManualTaskInput
+    propertyName: file
+    value: =Global.UploadedFile.Content
+
+modelDisplayName: Analyze document
+modelDescription: Uploads one supported document and returns the WCAG analysis JSON.
+outputs:
+  - propertyName: confirmed_findings
+
+  - propertyName: document_language
+
+  - propertyName: document_title
+
+  - propertyName: file_type
+
+  - propertyName: filename
+
+  - propertyName: has_unicode_checkboxes
+
+  - propertyName: paragraph_count
+
+  - propertyName: possible_findings
+
+  - propertyName: summary.by_severity
+
+  - propertyName: summary.confirmed_count
+
+  - propertyName: summary.possible_count
+
+action:
+  kind: InvokeConnectorTaskAction
+  connectionReference: crbee_WCAGReview.shared_wcag-20analyzer-5ff6e2676e4b554f31-5ff58fe1f756aa2972.19a2984b7ff2484b933caf3592482633
+  connectionProperties:
+    mode: Invoker
+
+  operationId: AnalyzeDocument
+
+outputMode: All

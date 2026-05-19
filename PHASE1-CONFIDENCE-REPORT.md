@@ -1,3 +1,122 @@
+## WCAG Analyzer — Current Confidence Report (Supersedes Phase 1)
+## Production Readiness Update for Expanded Coverage
+**Date**: May 11, 2026  
+**Status**: Production-capable analysis pipeline with expanded multi-format support
+
+---
+
+## Executive Summary (Current)
+
+The analyzer has advanced well beyond the original Phase 1 scope. It now supports multi-format analysis across documents, presentations, web pages, PDFs, and spreadsheets, with a much larger regression suite and stronger operational readiness.
+
+### Current Snapshot
+| Metric | Current Value | Evidence Source |
+|--------|---------------|-----------------|
+| Analyze formats | DOCX, PPTX, HTML, PDF, XLSX | function_app.py route gate |
+| Remediation formats | DOCX, PPTX | function_app.py remediation gate |
+| Regression status | 435 tests passing (0 failures) | last_regression.txt |
+| Criteria expansion | Core reporting tracks up to 45 criteria in current matrix | coverage_report_updated.py + project coverage docs |
+| Runtime strategy | Lazy-loaded analyzers per file type | function_app.py |
+| Deployment model | Containerized backend, customer-hosted | deployment and container docs |
+
+---
+
+## What Improved Since Phase 1
+
+1. Format expansion from document/presentation-first to 5 analysis formats.
+2. Substantial rule growth, including deeper HTML runtime-oriented checks and expanded DOCX/PPTX depth.
+3. PDF and XLSX analyzers integrated into the production routing path.
+4. OCR integration path present for DOCX/PPTX analysis enrichment.
+5. Regression scale increased from early pilot-level tests to a large regression inventory.
+6. Clear confidence-tier pattern retained: deterministic findings are fix-now; heuristic findings remain review-first.
+
+---
+
+## Scope Clarification: Analysis vs Remediation
+
+### Analysis (Current)
+- Available for: DOCX, PPTX, HTML, PDF, XLSX
+- Designed to produce structured, auditable findings with criterion mapping and evidence
+
+### Remediation (Current)
+- Available for: DOCX, PPTX
+- Not yet expanded to HTML/PDF/XLSX auto-fix in the production endpoint
+
+This is intentional: analysis breadth was expanded first, while deterministic remediation is being kept format-safe.
+
+---
+
+## Cost Model Policy (Important)
+
+### Guiding Policy
+- Analysis logic should remain free at the script level.
+- No per-document paid API dependency is required for current core analysis checks.
+
+### What "Free Analysis" Means Here
+- Rules are implemented with local parsing, deterministic logic, and open-source libraries.
+- The only ongoing infrastructure cost is compute/runtime hosting (container), which is expected and already accepted.
+- There is no mandatory paid third-party scoring API in the core analysis loop.
+
+### Why Some Features Were Not Implemented Yet
+The following were intentionally deferred because they would likely add variable cost, complexity, or both:
+
+1. Cloud-only AI interpretation steps for semantic judgments.
+2. Large-scale browser interaction replay for deep dynamic journey validation across many pages/states.
+3. Heavy external service dependencies that charge per call, per page, or per render.
+4. Always-on visual diff infrastructure for fully rendered interaction matrices.
+
+These can be added later if business value justifies new spend, but they are not required to keep analysis useful and production-ready now.
+
+---
+
+## Confidence Positioning (Current)
+
+- High confidence: deterministic structural and metadata checks across supported formats.
+- Medium confidence: heuristic or context-dependent findings that should be human-reviewed before fixing.
+- Recommended operating model:
+  - Auto-triage and prioritize confirmed findings.
+  - Route possible findings to review queues.
+  - Re-run analysis after remediation to close the loop.
+
+---
+
+## Recommended Cutoff for Additional Analysis Work
+
+Given current maturity, the practical cutoff is to prioritize remediation expansion and workflow quality rather than unlimited analyzer expansion.
+
+### Keep adding analysis only when one of these is true:
+1. A customer-critical criterion is missing and affects acceptance.
+2. A low-effort deterministic rule has strong ROI.
+3. A rule improves remediation confidence for high-volume documents.
+
+### Defer when work is primarily:
+1. Browser-journey automation heavy.
+2. High-maintenance runtime simulation.
+3. Human-judgment dominated with weak deterministic signals.
+
+---
+
+## Source-of-Truth Files Used for This Update
+
+- function_app.py
+- last_regression.txt
+- wcag/analyzers/docx_analyzer.py
+- wcag/analyzers/pptx_analyzer.py
+- wcag/analyzers/html_analyzer.py
+- wcag/analyzers/pdf_analyzer.py
+- wcag/analyzers/xlsx_analyzer.py
+- coverage_report_updated.py
+
+---
+
+## Decision Statement
+
+The analyzer is no longer in a narrow Phase 1 pilot state. It is in an expanded production analysis state with broad format support and strong regression backing. The right next step is remediation-first execution with selective, ROI-based analysis additions, while preserving the script-level free-analysis principle.
+
+---
+
+## Legacy Section (Historical)
+
 # WCAG Analyzer — Phase 1 Confidence Report
 ## Readiness Assessment for Pilot Deployment
 **Date**: May 6, 2026  
