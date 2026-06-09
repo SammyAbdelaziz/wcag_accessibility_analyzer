@@ -85,6 +85,71 @@ def validate_contrast(
     return (ratio, ratio >= threshold)
 
 
+def adjust_color_for_contrast(
+    fg_hex: str,
+    bg_hex: str,
+    target: float = 4.5,
+) -> Optional[str]:
+    """Return a new foreground hex that meets ``target`` contrast against ``bg_hex``.
+
+    Strategy: linear interpolation in sRGB space between the original foreground
+    and a pure anchor (black if the background is light, white if the background
+    is dark). A binary search finds the smallest blend factor whose ratio meets
+    the target — this preserves hue and only shifts lightness.
+
+    Args:
+        fg_hex: Original foreground color (6-char hex, leading '#' optional).
+        bg_hex: Background color (6-char hex, leading '#' optional).
+        target: Contrast ratio to achieve (default 4.5 for normal text AA).
+
+    Returns:
+        New 6-character uppercase hex string (no '#'), or ``None`` if the
+        original already meets the target. Returns the pure anchor color as a
+        last-resort fallback if even full interpolation cannot reach ``target``.
+    """
+    def _parse(hex_str: str) -> Tuple[int, int, int]:
+        h = hex_str.lstrip('#').upper()
+        return int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
+
+    def _ratio(rgb_a: Tuple[int, int, int], rgb_b: Tuple[int, int, int]) -> float:
+        hex_a = f"{rgb_a[0]:02X}{rgb_a[1]:02X}{rgb_a[2]:02X}"
+        hex_b = f"{rgb_b[0]:02X}{rgb_b[1]:02X}{rgb_b[2]:02X}"
+        return contrast_ratio(hex_luminance(hex_a), hex_luminance(hex_b))
+
+    try:
+        fg = _parse(fg_hex)
+        bg = _parse(bg_hex)
+    except (ValueError, IndexError):
+        return None
+
+    if _ratio(fg, bg) >= target:
+        return None
+
+    bg_lum = hex_luminance(bg_hex)
+    fg_lum = hex_luminance(fg_hex)
+    anchor = (0, 0, 0) if bg_lum >= fg_lum else (255, 255, 255)
+
+    lo, hi = 0.0, 1.0
+    best: Optional[str] = None
+    for _ in range(20):
+        mid = (lo + hi) / 2.0
+        candidate = (
+            int(fg[0] + (anchor[0] - fg[0]) * mid),
+            int(fg[1] + (anchor[1] - fg[1]) * mid),
+            int(fg[2] + (anchor[2] - fg[2]) * mid),
+        )
+        if _ratio(candidate, bg) >= target:
+            best = f"{candidate[0]:02X}{candidate[1]:02X}{candidate[2]:02X}"
+            hi = mid
+        else:
+            lo = mid
+
+    if best is None:
+        # Pure anchor color is the last resort.
+        best = f"{anchor[0]:02X}{anchor[1]:02X}{anchor[2]:02X}"
+    return best
+
+
 # ============================================================================
 # Link Text Patterns
 # ============================================================================
